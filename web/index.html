@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" class="i18n-pending">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cpa-wiretap</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/vendor/hljs-github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="/static/vendor/hljs-github-dark.min.css" media="(prefers-color-scheme: dark)">
+<script src="/static/vendor/marked.umd.js" defer></script>
+<script src="/static/vendor/purify.min.js" defer></script>
+<script src="/static/vendor/highlight.min.js" defer></script>
+<script src="/static/i18n.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header id="top">
+  <div class="brand">cpa-wiretap</div>
+  <button id="help-open" type="button" data-i18n-title="header.help.title">?</button>
+  <select id="lang" data-i18n-title="lang.title"></select>
+  <div class="search">
+    <input id="q" type="search" data-i18n-placeholder="search.query.placeholder" data-i18n-title="search.query.title" autocomplete="off" spellcheck="false">
+    <select id="f-session" data-i18n-title="search.session.title"><option value="" data-i18n="common.all_sessions"></option></select>
+    <select id="f-role" data-i18n-title="search.role.title">
+      <option value="" data-i18n="search.role.all"></option>
+      <option value="user" data-i18n="search.role.user"></option>
+      <option value="assistant" data-i18n="search.role.assistant"></option>
+      <option value="tool_use" data-i18n="search.role.tool_use"></option>
+      <option value="tool_result" data-i18n="search.role.tool_result"></option>
+      <option value="thinking" data-i18n="search.role.thinking"></option>
+      <option value="reminder" data-i18n="search.role.reminder"></option>
+      <option value="system" data-i18n="search.role.system"></option>
+      <option value="tools" data-i18n="search.role.tools"></option>
+    </select>
+    <input id="f-tool" type="text" data-i18n-placeholder="search.tool.placeholder" data-i18n-title="search.tool.title" list="tool-names" autocomplete="off" spellcheck="false">
+    <datalist id="tool-names">
+      <option value="Bash"><option value="Read"><option value="Write"><option value="Edit"><option value="MultiEdit">
+      <option value="Glob"><option value="Grep"><option value="Task"><option value="WebFetch"><option value="WebSearch">
+      <option value="TodoWrite"><option value="NotebookEdit">
+    </datalist>
+    <div id="hits" hidden></div>
+  </div>
+  <div id="status"></div>
+</header>
+<div id="main">
+  <nav id="sessions"></nav>
+  <nav id="tree" hidden></nav>
+  <main id="chat"><div class="empty" data-i18n="chat.empty"></div></main>
+</div>
+<button id="newer" type="button" hidden></button>
+<div id="toast" hidden></div>
+<dialog id="help">
+  <h2 data-i18n="help.heading"></h2>
+  <dl>
+    <dt data-i18n="help.session.term"></dt>
+    <dd data-i18n="help.session.text"></dd>
+    <dt data-i18n="help.labels.term"></dt>
+    <dd data-i18n="help.labels.text"></dd>
+    <dt data-i18n="help.main.term"></dt>
+    <dd data-i18n="help.main.text"></dd>
+    <dt data-i18n="help.subagent.term"></dt>
+    <dd data-i18n="help.subagent.text"></dd>
+    <dt data-i18n="help.parent.term"></dt>
+    <dd data-i18n="help.parent.text"></dd>
+    <dt data-i18n="help.count_tokens.term"></dt>
+    <dd data-i18n="help.count_tokens.text"></dd>
+    <dt data-i18n="help.side.term"></dt>
+    <dd data-i18n="help.side.text"></dd>
+    <dt data-i18n="help.request.term"></dt>
+    <dd data-i18n="help.request.text"></dd>
+    <dt data-i18n="help.restart.term"></dt>
+    <dd data-i18n="help.restart.text"></dd>
+    <dt data-i18n="help.prefix.term"></dt>
+    <dd data-i18n="help.prefix.text"></dd>
+    <dt data-i18n="help.pseudonym.term"></dt>
+    <dd data-i18n="help.pseudonym.text"></dd>
+    <dt data-i18n="help.wire.term"></dt>
+    <dd data-i18n="help.wire.text"></dd>
+    <dt data-i18n="help.logs.term"></dt>
+    <dd data-i18n="help.logs.text"></dd>
+    <dt data-i18n="help.audit.term"></dt>
+    <dd data-i18n="help.audit.text"></dd>
+    <dt data-i18n="help.replacements.term"></dt>
+    <dd data-i18n="help.replacements.text"></dd>
+    <dt data-i18n="help.harness.term"></dt>
+    <dd data-i18n="help.harness.text"></dd>
+    <dt data-i18n="help.thinking.term"></dt>
+    <dd data-i18n="help.thinking.text"></dd>
+  </dl>
+  <p class="muted" data-i18n="help.hint"></p>
+  <div class="buttons"><button type="button" id="help-close" data-i18n="common.close"></button></div>
+</dialog>
+<dialog id="subs" class="wide">
+  <h2 data-i18n="subs.heading"></h2>
+  <div class="subs-bar">
+    <select id="subs-scope" data-i18n-title="subs.scope.title"><option value="" data-i18n="common.all_sessions"></option></select>
+    <input id="subs-filter" type="search" data-i18n-placeholder="subs.filter.placeholder" data-i18n-title="subs.filter.title" autocomplete="off" spellcheck="false">
+    <label data-i18n-title="subs.words.title"><input type="checkbox" id="subs-words"> <span data-i18n="subs.words.label"></span></label>
+  </div>
+  <p id="subs-cover" class="muted"></p>
+  <div id="subs-list"></div>
+  <div class="buttons">
+    <label data-i18n-title="subs.originals.title"><input type="checkbox" id="subs-orig"> <span data-i18n="subs.originals.label"></span></label>
+    <button type="button" id="subs-export" data-i18n-title="subs.export.title" data-i18n="subs.export.label"></button>
+    <button type="button" id="subs-close" data-i18n="common.close"></button>
+  </div>
+</dialog>
+<dialog id="purge">
+  <h2 data-i18n="purge.heading"></h2>
+  <p class="warn" data-i18n="purge.warning"></p>
+  <label><input type="checkbox" id="purge-logs"> <span id="purge-logs-label"></span></label>
+  <label><input type="checkbox" id="purge-wire"> <span id="purge-wire-label"></span></label>
+  <p class="muted" data-i18n="purge.running_file"></p>
+  <div class="buttons">
+    <button type="button" id="purge-cancel" data-i18n="common.cancel"></button>
+    <button type="button" id="purge-ok" class="danger" data-i18n="purge.ok"></button>
+  </div>
+</dialog>
+</body>
+</html>

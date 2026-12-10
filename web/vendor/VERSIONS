@@ -1,0 +1,27 @@
+Libraries of the tab, taken from the npm registry on 2026-12-04, each
+tarball checked against dist.integrity before extraction. Rule: a fixed
+version published at least two weeks earlier; no CDN.
+
+marked 18.2.1, published 2026-11-16, MIT
+  tarball   sha512-ii4bxCTCqqwpT86XZWgJNs+ZnAIZksmLGYMViWA7PDIXYIeNo1x6cDdX3JOip9NM/cI6p8z57FxliACboTruMA==
+  marked.umd.js         = package/lib/marked.umd.js
+                          sha256 bb95d4c15f1289f78486eaacebf3bb18688475ed58a040ef762ed49337090542
+  marked.LICENSE        = package/LICENSE
+
+dompurify 3.4.18, published 2026-11-14, Apache-2.0 or MPL-2.0
+  tarball   sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==
+  purify.min.js         = package/dist/purify.min.js
+                          sha256 8053ee2a6a09f9d50f7fcd6fb7f07072f52c7f3fa9aa12147cab4feaf65ee970
+  dompurify.LICENSE     = package/LICENSE
+  3.5.0 (2026-11-22) fixes SAFE_FOR_TEMPLATES, IN_PLACE and
+  CUSTOM_ELEMENT_HANDLING; the tab uses none of them.
+
+@highlightjs/cdn-assets 11.12.0, published 2026-08-12, BSD-3-Clause
+  tarball   sha512-KvOKXODaiFmId9xaq3xc5xCL66wVLUuOngDbO9B/kewbFTqdGbn2nJxNhN3H5R1cgDTVj6R8vH0zgiNDEGjpDw==
+  highlight.min.js      = package/highlight.min.js
+                          sha256 8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53
+  hljs-github.min.css   = package/styles/github.min.css
+                          sha256 3a9a5def8b9c311e5ae43abde85c63133185eed4f0d9f67fea4b00a8308cf066
+  hljs-github-dark.min.css = package/styles/github-dark.min.css
+                          sha256 9f208d022102b1d0c7aebfecd8e42ca7997d5de636649d2b31ea63093d809019
+  highlight.LICENSE     = package/LICENSE
