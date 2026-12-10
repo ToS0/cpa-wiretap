@@ -3,6 +3,8 @@ Two parts in one Go module: wiretap, a plugin for CLIProxyAPI 8 [1](https://gith
 
 The plugin never changes the traffic. If the proxy runs a privacy plugin such as privacyfilter, wiretap records the request after pseudonymization on the way out and the events before restoration on the way back, so the wire log holds what the upstream actually got. The app puts next to it the client's plain text from the host's request log, shows where the prompt-cache prefix broke and why, and, with privacyfilter's audit log, which originals were replaced by which pseudonyms.
 
+![cpa-wiretap: sessions on the left, the tree of the chosen session in the middle, and on the right its requests as the provider got them, with thinking, a Bash call whose pseudonyms are marked, the cache line and the prefix check](docs/screenshot.png)
+
 Plugin and app share the event format in [internal/wire](internal/wire/event.go). The app keeps everything in memory and writes only its own state file, see [Names, hidden sessions and language](#names-hidden-sessions-and-language).
 
 ---
