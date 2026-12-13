@@ -201,6 +201,28 @@ func (b *Book) Unknown() []Unknown {
 	return append([]Unknown(nil), b.unknown...)
 }
 
+// Pseudonyms returns every pseudonym the map and restored lines name, each
+// once, in the order of the log.
+func (b *Book) Pseudonyms() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	add := func(p string) {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, m := range b.maps {
+		add(m.Pseudonym)
+	}
+	for _, r := range b.restored {
+		add(r.Pseudonym)
+	}
+	return out
+}
+
 // Snapshot is a copy of everything a book holds. First is the time of the
 // first line read, zero before it.
 type Snapshot struct {

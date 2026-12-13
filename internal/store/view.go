@@ -12,14 +12,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/ToS0/cpa-wiretap/internal/answer"
+	"github.com/ToS0/cpa-wiretap/internal/pseudonym"
 	"github.com/ToS0/cpa-wiretap/internal/wire"
 )
 
 // LazyLimit is the size above which a block's text is fetched on demand.
 const LazyLimit = 32 << 10
-
-// Pseudonym matches the forms the privacy filter writes.
-var Pseudonym = regexp.MustCompile(`\b(?:[hdfu]-[0-9a-f]{12}|PF_[0-9a-f]{12})\b`)
 
 // View is one block on screen. It carries data, not sentences: the tab
 // words a block in the user's language from Kind, Count, Chars, Redacted,
@@ -233,7 +231,7 @@ func (s *Store) requestViews(r *Request, lazy bool) []View {
 		texts[i] = s.book[d]
 	}
 	start := s.start(r)
-	return buildViews(r.ID, texts, start, lazy, s.headNote(r))
+	return buildViews(r.ID, texts, start, lazy, s.headNote(r), s.table())
 }
 
 // headNote says for tools and system prompt whether the session saw them
@@ -264,8 +262,9 @@ func (s *Store) headNote(r *Request) func(pos int) string {
 }
 
 // buildViews turns the position texts from start on into blocks. It is
-// shared by the wire view and the plain-text view.
-func buildViews(req string, texts []string, start int, lazy bool, note func(int) string) []View {
+// shared by the wire view and the plain-text view. tab is the table the
+// pseudonyms are counted with; nil counts the shapes alone.
+func buildViews(req string, texts []string, start int, lazy bool, note func(int) string, tab *pseudonym.Table) []View {
 	var out []View
 	n, pos := 0, 0
 	add := func(v View) {
@@ -273,7 +272,7 @@ func buildViews(req string, texts []string, start int, lazy bool, note func(int)
 		v.Pos = pos
 		n++
 		v.Len = utf8.RuneCountInString(v.Text)
-		v.Pseudo = len(Pseudonym.FindAllStringIndex(v.Text, -1))
+		v.Pseudo = tab.Count(v.Text)
 		if lazy && len(v.Text) > LazyLimit {
 			v.Text, v.Lazy = "", true
 		}
@@ -482,10 +481,10 @@ func (s *Store) answerViews(r *Request, lazy bool) []View {
 	if r.Answer == nil {
 		return nil
 	}
-	return answerViews(r.ID, r.Answer, lazy, !r.Done && !r.Answer.Finished)
+	return answerViews(r.ID, r.Answer, lazy, !r.Done && !r.Answer.Finished, s.table())
 }
 
-func answerViews(req string, a *answer.Answer, lazy, live bool) []View {
+func answerViews(req string, a *answer.Answer, lazy, live bool, tab *pseudonym.Table) []View {
 	var out []View
 	for _, b := range a.Blocks {
 		var v View
@@ -502,7 +501,7 @@ func answerViews(req string, a *answer.Answer, lazy, live bool) []View {
 		v.ID = fmt.Sprintf("%s/a%d", req, b.Index)
 		v.Pos = -1
 		v.Len = utf8.RuneCountInString(v.Text)
-		v.Pseudo = len(Pseudonym.FindAllStringIndex(v.Text, -1))
+		v.Pseudo = tab.Count(v.Text)
 		v.Live = live && !b.Done
 		if lazy && len(v.Text) > LazyLimit {
 			v.Text, v.Lazy = "", true
@@ -592,7 +591,8 @@ func (s *Store) prefix(r *Request) *Prefix {
 		out.BrokenAt = &at
 		old, now := s.book[p.Pos[out.Broken]], s.book[r.Pos[out.Broken]]
 		out.Before, out.Old, out.New, out.After = changeSnippet(old, now, 70, 300)
-		then, nowSet := set(Pseudonym.FindAllString(old, -1)), set(Pseudonym.FindAllString(now, -1))
+		tab := s.table()
+		then, nowSet := set(tab.Find(old)), set(tab.Find(now))
 		for k := range then {
 			if !nowSet[k] {
 				out.OnlyThen = append(out.OnlyThen, k)

@@ -49,7 +49,7 @@
   "help.prefix.term": "Prefix and prompt cache",
   "help.prefix.text": "The prompt cache only applies as long as the beginning of a request matches that of an earlier one character for character. “Prefix kept” means everything up to the new message is the same. “Prefix broken” names the first place that differs, in yellow if the client changed something itself, in red if the change came in on the way to the provider or its origin is unknown. “Cache 92%” is the share of input tokens read from the cache.",
   "help.pseudonym.term": "Pseudonym",
-  "help.pseudonym.text": "On the way to Anthropic the privacy filter replaces host names, domains, addresses and path segments with stand-ins such as h-… or PF_… and swaps them back on the way back. The app marks them purple. Marked red are pseudonyms in the answer to the client that the way back missed.",
+  "help.pseudonym.text": "On the way to Anthropic the privacy filter replaces host names, domains, addresses, path segments, and names of people with stand-ins such as h-…, PF_…, or an ordinary name, and swaps them back on the way back. The app marks them purple. It recognizes stand-ins with a prefix and tagged addresses by their form; names, MAC addresses, and addresses without a tag only once the audit log has named them. Marked red are pseudonyms in the answer to the client that the way back missed.",
   "help.wire.term": "Wire and plain text",
   "help.wire.text": "The wire shows what actually went to Anthropic, that is, pseudonymised; the wiretap plugin records it. “Show plain text” fetches the same request from the request log of CLIProxyAPI, as the client sent it. Plain text exists only for requests made while the request log was switched on.",
   "help.logs.term": "Wire log and request log",

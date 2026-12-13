@@ -13,6 +13,7 @@ import (
 
 	"github.com/ToS0/cpa-wiretap/internal/answer"
 	"github.com/ToS0/cpa-wiretap/internal/hostlog"
+	"github.com/ToS0/cpa-wiretap/internal/pseudonym"
 	"github.com/ToS0/cpa-wiretap/internal/wire"
 )
 
@@ -100,6 +101,8 @@ type Store struct {
 	agentIDs map[string][]string      // agent id → digests of the texts naming it as "agentId: …"
 	notify   func([]Update)
 	bulk     bool // inside ApplyAll: requests are sorted in at the end
+
+	pseudonyms func() *pseudonym.Table // see SetPseudonyms
 }
 
 // New returns an empty store; notify receives every batch of updates
@@ -110,6 +113,19 @@ func New(notify func([]Update)) *Store {
 	}
 	return &Store{book: wire.Book{}, reqs: map[string]*Request{}, sessions: map[string]*Session{},
 		plain: map[string]*hostlog.File{}, names: map[string]string{}, agentIDs: map[string][]string{}, notify: notify}
+}
+
+// SetPseudonyms gives the store the table of the pseudonyms the audit log
+// names, which the blocks count besides the shapes; table may return nil.
+// It must be called before the store is shared.
+func (s *Store) SetPseudonyms(table func() *pseudonym.Table) { s.pseudonyms = table }
+
+// table is the current table of the pseudonyms, nil without one.
+func (s *Store) table() *pseudonym.Table {
+	if s.pseudonyms == nil {
+		return nil
+	}
+	return s.pseudonyms()
 }
 
 func (s *Store) request(id string) *Request {

@@ -18,6 +18,7 @@ import (
 	"github.com/ToS0/cpa-wiretap/internal/audit"
 	"github.com/ToS0/cpa-wiretap/internal/hostlog"
 	"github.com/ToS0/cpa-wiretap/internal/msg"
+	"github.com/ToS0/cpa-wiretap/internal/pseudonym"
 	"github.com/ToS0/cpa-wiretap/internal/source"
 	"github.com/ToS0/cpa-wiretap/internal/store"
 	"github.com/ToS0/cpa-wiretap/internal/wire"
@@ -124,6 +125,16 @@ type App struct {
 	tried   map[string]bool // request-log files fetched for project names
 	fetches map[string]*fetch
 	running int
+
+	tabMu sync.Mutex
+	tab   tableCache // see pseudonyms
+}
+
+// tableCache is the table of the pseudonyms of one book at its counts.
+type tableCache struct {
+	book   *audit.Book
+	counts audit.Counts
+	table  *pseudonym.Table
 }
 
 // NewApp returns an app on src that notifies hub; ctx bounds the fetches
@@ -135,13 +146,36 @@ func NewApp(ctx context.Context, src source.Source, hub *Hub, logger *log.Logger
 	a := &App{src: src, hub: hub, logf: logger.Printf, kick: make(chan struct{}, 1), base: ctx,
 		loaded: map[string]bool{}, tried: map[string]bool{}, fetches: map[string]*fetch{}}
 	a.status.Source = src.Describe()
-	a.st.Store(store.New(a.publish))
+	a.st.Store(a.makeStore())
 	return a
 }
 
 // Store is the current store; a reconnect or a purge of the wire log
 // replaces it.
 func (a *App) Store() *store.Store { return a.st.Load() }
+
+func (a *App) makeStore() *store.Store {
+	st := store.New(a.publish)
+	st.SetPseudonyms(a.pseudonyms)
+	return st
+}
+
+// pseudonyms is the table of the pseudonyms the audit log names, nil
+// without audit log. It is built anew when the book has grown or a new
+// reading replaced it.
+func (a *App) pseudonyms() *pseudonym.Table {
+	b := a.Audit()
+	if b == nil {
+		return nil
+	}
+	c := b.Counts()
+	a.tabMu.Lock()
+	defer a.tabMu.Unlock()
+	if a.tab.book != b || a.tab.counts != c {
+		a.tab = tableCache{book: b, counts: c, table: pseudonym.NewTable(b.Pseudonyms())}
+	}
+	return a.tab.table
+}
 
 // reset replaces the store and tells the tabs to load everything anew.
 func (a *App) reset() {
@@ -150,7 +184,7 @@ func (a *App) reset() {
 }
 
 func (a *App) newStore() {
-	a.st.Store(store.New(a.publish))
+	a.st.Store(a.makeStore())
 	a.mu.Lock()
 	a.loaded = map[string]bool{}
 	a.tried = map[string]bool{}

@@ -303,7 +303,7 @@ func (s *Store) byCall(st *Strand, calls []agentCall) (link, bool) {
 	if len(first.Pos) <= wire.MessageBase || len(calls) == 0 {
 		return link{}, false
 	}
-	views := buildViews("", []string{"null", "null", s.book[first.Pos[wire.MessageBase]]}, wire.MessageBase, false, func(int) string { return "" })
+	views := buildViews("", []string{"null", "null", s.book[first.Pos[wire.MessageBase]]}, wire.MessageBase, false, func(int) string { return "" }, nil)
 	blocks := map[string]bool{}
 	var all strings.Builder
 	for _, v := range views {

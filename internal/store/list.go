@@ -82,7 +82,7 @@ func (s *Store) task(r *Request) string {
 }
 
 func firstLine(messageText string) string {
-	views := buildViews("", []string{"null", "null", messageText}, wire.MessageBase, false, func(int) string { return "" })
+	views := buildViews("", []string{"null", "null", messageText}, wire.MessageBase, false, func(int) string { return "" }, nil)
 	for _, v := range views {
 		if v.Kind == "user" {
 			line, _, _ := strings.Cut(strings.TrimSpace(v.Text), "\n")
@@ -240,13 +240,13 @@ func (s *Store) plainView(r *Request, f *hostlog.File) Plain {
 			start = 0
 			out.Note = "positions_differ"
 		}
-		out.Blocks = buildViews(r.ID+"-plain", p.Texts, start, false, func(int) string { return "" })
+		out.Blocks = buildViews(r.ID+"-plain", p.Texts, start, false, func(int) string { return "" }, s.table())
 	} else {
 		out.Note = "client_unreadable"
 	}
 	if len(f.Response) > 0 {
 		a := answer.Parse(f.Response)
-		out.Answer = answerViews(r.ID+"-plain", a, false, false)
+		out.Answer = answerViews(r.ID+"-plain", a, false, false, s.table())
 		for i := range out.Answer {
 			if out.Answer[i].Kind != "thinking" {
 				out.Pseudo += out.Answer[i].Pseudo

@@ -37,6 +37,9 @@ func TestBook(t *testing.T) {
 	if u := b.Unknown()[0]; u.Token != "h-erfunden" || u.Count != 1 {
 		t.Fatalf("unknown %+v", u)
 	}
+	if p := b.Pseudonyms(); len(p) != 2 || p[0] != "h-eins" || p[1] != "p-zwei" {
+		t.Fatalf("pseudonyms %q", p)
+	}
 	snap := b.Snapshot()
 	if !snap.First.Equal(time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC)) || len(snap.Maps) != 2 {
 		t.Fatalf("snapshot %+v", snap)

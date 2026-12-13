@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ToS0/cpa-wiretap/internal/pseudonym"
 	"github.com/ToS0/cpa-wiretap/internal/wire"
 )
 
@@ -278,6 +279,24 @@ func TestApplyAllOutOfOrder(t *testing.T) {
 	}
 	if sv := f.s.Sessions(); len(sv) != 1 || sv[0].Project != "work" || len(sv[0].Threads) != 1 || sv[0].Threads[0].Parts != 1 {
 		t.Fatalf("sessions %+v", sv)
+	}
+}
+
+// The blocks count the pseudonyms of the audit log's table besides the
+// shapes; a name has no shape of its own.
+func TestPseudonymCountWithTable(t *testing.T) {
+	name := "Wilh" + "elmina"
+	f := newFixture(t)
+	f.send("r1", "s", "", "lauf", nil, head(msg("user", "Grüße an "+name+" auf "+pseudoA)))
+	f.answer("r1", "Erledigt, "+name+".")
+	turn, _ := f.s.Turn("r1")
+	if turn.Pseudo != 1 || len(turn.Answer) != 1 || turn.Answer[0].Pseudo != 0 {
+		t.Fatalf("without table: turn %d, answer %+v", turn.Pseudo, turn.Answer)
+	}
+	f.s.SetPseudonyms(func() *pseudonym.Table { return pseudonym.NewTable([]string{name}) })
+	turn, _ = f.s.Turn("r1")
+	if turn.Pseudo != 2 || turn.Answer[0].Pseudo != 1 {
+		t.Fatalf("with table: turn %d, answer %d", turn.Pseudo, turn.Answer[0].Pseudo)
 	}
 }
 

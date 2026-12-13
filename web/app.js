@@ -9,7 +9,6 @@
 
 (() => {
   const tr = I18N.t;
-  const PSEUDONYM = /\b(?:[hdfu]-[0-9a-f]{12}|PF_[0-9a-f]{12})\b/g;
   const HIGHLIGHT_LIMIT = 60000;
   const DIFF_LIMIT = 250000;
   const SEARCH_LIMIT = 200;
@@ -96,6 +95,7 @@
     showHidden: false, // hidden sessions shown in the list
     renaming: null, // session whose name field is open
     subs: new Map(), // pseudonym → row of the replacements, for the hints
+    table: null, // the pseudonyms of subs for the marks, see pseudonym.js
     subsSig: '', // counts of the audit log behind subs
     subsData: null, // the list in the dialog
     subsOpen: null, // key of the row whose places are open
@@ -176,30 +176,50 @@
 
   function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-  // wrap marks every match of re in the text nodes below root.
-  function wrap(root, re, cls) {
+  // wrapSpans marks in every text node below root the spans that spansOf
+  // returns for its text.
+  function wrapSpans(root, spansOf, cls) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes = [];
+    const work = [];
     while (walker.nextNode()) {
-      re.lastIndex = 0;
-      if (re.test(walker.currentNode.data)) nodes.push(walker.currentNode);
+      const spans = spansOf(walker.currentNode.data);
+      if (spans.length) work.push([walker.currentNode, spans]);
     }
-    for (const node of nodes) {
+    for (const [node, spans] of work) {
       const text = node.data;
       const frag = document.createDocumentFragment();
       let last = 0;
-      re.lastIndex = 0;
-      for (const m of text.matchAll(re)) {
-        frag.append(text.slice(last, m.index), h('mark', { class: cls, text: m[0] }));
-        last = m.index + m[0].length;
+      for (const [a, b] of spans) {
+        frag.append(text.slice(last, a), h('mark', { class: cls, text: text.slice(a, b) }));
+        last = b;
       }
       frag.append(text.slice(last));
       node.replaceWith(frag);
     }
   }
 
+  // wrap marks every match of re in the text nodes below root.
+  function wrap(root, re, cls) {
+    wrapSpans(root, (text) => [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]), cls);
+  }
+
   function markQuery(root, query) {
     if (query) wrap(root, new RegExp(escapeRegExp(query), 'gi'), 'hit');
+  }
+
+  // markPseudonyms marks the pseudonyms below root, by shape and by table.
+  function markPseudonyms(root, cls, table = state.table) {
+    wrapSpans(root, (text) => PSEUDONYMS.spans(text, table), cls);
+  }
+
+  // remark marks root anew after the table changed. The old marks turn back
+  // into text first, so that a longer pseudonym the table now knows wins over
+  // the shape at its beginning.
+  function remark(root, cls) {
+    for (const m of root.querySelectorAll('mark.pseudo')) m.replaceWith(m.textContent);
+    root.normalize();
+    markPseudonyms(root, cls);
+    explain(root);
   }
 
   // insertAt puts a fresh node from make() at every offset that cuts()
@@ -240,6 +260,16 @@
       }
     }
     return cuts;
+  }
+
+  // breakPlaces are the soft breaks of text outside its pseudonyms: a break
+  // would split a pseudonym over two text nodes, and the address of a
+  // network pseudonym has a slash.
+  function breakPlaces(text) {
+    const cuts = softBreaks(text);
+    if (!cuts.length) return cuts;
+    const spans = PSEUDONYMS.spans(text, state.table);
+    return cuts.filter((c) => !spans.some(([a, b]) => c > a && c < b));
   }
 
   // A \n escape in a JSON string, not one after an escaped backslash. The
@@ -703,10 +733,10 @@
       default:
         out = h('div', { class: 'text-pre', text: text || blockTitle(view) });
     }
-    // Break places first: a pseudonym holds none of their characters, so
-    // it stays in one text node for wrap.
-    insertAt(out, softBreaks, () => document.createElement('wbr'));
-    wrap(out, PSEUDONYM, bad ? 'pseudo bad' : 'pseudo');
+    // Break places first, none inside a pseudonym, so that each pseudonym
+    // stays in one text node for the marks.
+    insertAt(out, breakPlaces, () => document.createElement('wbr'));
+    markPseudonyms(out, bad ? 'pseudo bad' : 'pseudo');
     explain(out);
     return out;
   }
@@ -1362,8 +1392,7 @@
     if (c.append) {
       v.text = (v.text || '') + c.append;
       v.len += [...c.append].length;
-      PSEUDONYM.lastIndex = 0;
-      v.pseudo = (v.text.match(PSEUDONYM) || []).length;
+      v.pseudo = PSEUDONYMS.spans(v.text, state.table).length;
     }
     if (c.stop) {
       v.live = false;
@@ -1883,11 +1912,12 @@
   }
 
   // restore writes into a snippet the originals in place of their
-  // pseudonyms, marked, with the pseudonym in the hint. The pseudonyms of
-  // row come first, so a longer one wins over the shape inside it.
-  function restore(root, row) {
+  // pseudonyms, marked, with the pseudonym in the hint. table holds the
+  // pseudonyms of row besides those of the hints, which may not know them
+  // yet.
+  function restore(root, row, table) {
     const own = new Set(row.pseudonyms);
-    wrap(root, new RegExp(`${row.pseudonyms.map(escapeRegExp).join('|')}|${PSEUDONYM.source}`, 'g'), 'pseudo');
+    markPseudonyms(root, 'pseudo', table);
     for (const m of root.querySelectorAll('mark.pseudo')) {
       const p = m.textContent;
       const known = own.has(p) ? row : state.subs.get(p);
@@ -1908,9 +1938,18 @@
     try { ov = await api('/api/replacements'); } catch { return; }
     const map = new Map();
     for (const row of ov.rows) for (const p of row.pseudonyms) map.set(p, row);
+    const same = map.size === state.subs.size && [...map.keys()].every((p) => state.subs.has(p));
     state.subs = map;
-    explain(chat);
-    explain(hitsBox);
+    if (same) {
+      explain(chat);
+      explain(hitsBox);
+      return;
+    }
+    state.table = PSEUDONYMS.table(map.keys());
+    for (const node of chat.querySelectorAll('.block')) {
+      if (node._rendered) remark(node._parts.body, node._bad ? 'pseudo bad' : 'pseudo');
+    }
+    for (const snip of hitsBox.querySelectorAll('.snip')) remark(snip, 'pseudo');
   }
 
   // auditGrew is called with each status; when the counts of the audit log
@@ -2052,10 +2091,13 @@
       class: 'hcount',
       text: hits.length >= PLACES_LIMIT ? tr('places.newest', { count: PLACES_LIMIT }) : tr('places.count', { count: hits.length }),
     }));
+    const table = row.pseudonyms.every((p) => state.subs.has(p))
+      ? state.table
+      : PSEUDONYMS.table([...state.subs.keys(), ...row.pseudonyms]);
     for (const hit of hits) {
       const sess = sessionById(hit.session);
       const snip = h('span', { class: 'snip', text: hit.snippet });
-      restore(snip, row);
+      restore(snip, row, table);
       const query = row.pseudonyms.find((p) => hit.snippet.includes(p)) || row.pseudonyms[0];
       list.append(h('button', {
         class: 'hit',
@@ -2169,7 +2211,7 @@
       const sess = sessionById(hit.session);
       const snip = h('span', { class: 'snip', text: hit.snippet });
       markQuery(snip, query);
-      wrap(snip, PSEUDONYM, 'pseudo');
+      markPseudonyms(snip, 'pseudo');
       explain(snip);
       const where = sess ? sessName(sess) : '';
       hitsBox.append(h('button', {

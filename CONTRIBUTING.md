@@ -16,7 +16,7 @@ Before a pull request, these run clean:
 gofmt -l .        # prints nothing
 go vet ./...
 go test -race ./...
-node --check web/app.js && node --check web/i18n.js
+node --check web/app.js && node --check web/i18n.js && node --check web/pseudonym.js
 ```
 A change to the plugin or to what it records also goes through the [Lab](README.md#lab): `build/plugin.sh <version>`, then `lab/run.sh up` and `lab/run.sh client`. The client checks, among other things, that no pseudonym reaches the client.
 
