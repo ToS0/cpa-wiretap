@@ -425,6 +425,64 @@ func TestLanguage(t *testing.T) {
 	}
 }
 
+func TestColumns(t *testing.T) {
+	hub := NewHub()
+	app := NewApp(context.Background(), newLab(t).source(), hub, nil)
+	s, url := newServer(t, app, hub)
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	res, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	base := strings.SplitN(url, "/?", 2)[0]
+
+	get := func() labels.Columns {
+		t.Helper()
+		res, err := client.Get(base + "/api/columns")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var c labels.Columns
+		if err := json.NewDecoder(res.Body).Decode(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	post := func(body string) (int, labels.Columns) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", base+"/api/columns", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", base)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var c labels.Columns
+		_ = json.NewDecoder(res.Body).Decode(&c)
+		return res.StatusCode, c
+	}
+
+	if got := get(); got != (labels.Columns{}) {
+		t.Fatalf("columns of a new state file: %+v", got)
+	}
+	if code, kept := post(`{"sessions":310,"tree":-1}`); code != http.StatusOK || kept != (labels.Columns{Sessions: 310}) {
+		t.Fatalf("save: %d %+v", code, kept)
+	}
+	if got := get(); got != (labels.Columns{Sessions: 310}) || s.labels.Columns() != got {
+		t.Fatalf("answered %+v, saved %+v", got, s.labels.Columns())
+	}
+	if code, _ := post(`{"sessions":200,"width":5}`); code != http.StatusBadRequest {
+		t.Fatalf("unknown field: %d", code)
+	}
+	if got := s.labels.Columns(); got != (labels.Columns{Sessions: 310}) {
+		t.Fatalf("refused request changed the columns: %+v", got)
+	}
+}
+
 func TestSessionLabels(t *testing.T) {
 	l := newLab(t)
 	ts := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)

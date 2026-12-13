@@ -1631,7 +1631,11 @@
   function renderTree() {
     const nav = document.getElementById('tree');
     const sess = sessionById(state.session);
-    document.getElementById('main').classList.toggle('with-tree', !!sess);
+    const main = document.getElementById('main');
+    if (main.classList.contains('with-tree') !== !!sess) {
+      main.classList.toggle('with-tree', !!sess);
+      layoutColumns();
+    }
     nav.hidden = !sess;
     if (!sess) {
       nav.replaceChildren();
@@ -2244,6 +2248,120 @@
     if (!e.target.closest('.search')) hitsBox.hidden = true;
   });
 
+  // ------------------------------------------------------------ columns
+
+  // The borders on the right of the session list and of the tree can be
+  // dragged, moved with the arrow keys (with Shift four times as far) and
+  // put back with a double click. The widths live in the state file beside
+  // the language, as the port and with it localStorage change on every
+  // start; zero stands for the starting width, which style.css repeats as
+  // its fallback. A window too narrow for the chosen widths narrows the
+  // columns as drawn, not the choice.
+  const COLUMNS = {
+    sessions: { start: 270, min: 160 },
+    tree: { start: 330, min: 180 },
+  };
+  const CHAT_MIN = 360;
+  const KEY_STEP = 16;
+  const mainBox = document.getElementById('main');
+  const chosen = { sessions: 0, tree: 0 };
+  const drawn = { sessions: COLUMNS.sessions.start, tree: COLUMNS.tree.start };
+  const columnsLoaded = api('/api/columns').catch(() => null);
+
+  // widest is the most column name may take beside the other as drawn,
+  // leaving the chat CHAT_MIN.
+  function widest(name) {
+    const room = mainBox.clientWidth - CHAT_MIN;
+    if (name === 'tree') return room - drawn.sessions;
+    return room - (mainBox.classList.contains('with-tree') ? drawn.tree : 0);
+  }
+
+  // layoutColumns draws the chosen widths as far as the window allows: each
+  // column at least its minimum, the chat at least CHAT_MIN, and where that
+  // is too much the tree gives way before the session list.
+  function layoutColumns() {
+    const room = mainBox.clientWidth - CHAT_MIN;
+    const want = (name) => chosen[name] || COLUMNS[name].start;
+    const treeMin = mainBox.classList.contains('with-tree') ? COLUMNS.tree.min : 0;
+    drawn.sessions = Math.max(COLUMNS.sessions.min, Math.min(want('sessions'), room - treeMin));
+    drawn.tree = Math.max(COLUMNS.tree.min, Math.min(want('tree'), room - drawn.sessions));
+    mainBox.style.setProperty('--w-sessions', `${drawn.sessions}px`);
+    mainBox.style.setProperty('--w-tree', `${drawn.tree}px`);
+    for (const [name, sep] of Object.entries(splitters)) {
+      sep.setAttribute('aria-valuemin', COLUMNS[name].min);
+      sep.setAttribute('aria-valuemax', Math.max(COLUMNS[name].min, widest(name)));
+      sep.setAttribute('aria-valuenow', drawn[name]);
+    }
+  }
+
+  let columnsTimer;
+  function saveColumns() {
+    clearTimeout(columnsTimer);
+    columnsTimer = setTimeout(async () => {
+      try {
+        await post('/api/columns', chosen);
+      } catch (e) {
+        toast(failed(e, 'columns.not_saved'), true);
+      }
+    }, 500);
+  }
+
+  function setColumn(name, width) {
+    chosen[name] = Math.round(Math.max(COLUMNS[name].min, Math.min(width, widest(name))));
+    layoutColumns();
+    saveColumns();
+  }
+
+  function resetColumn(name) {
+    chosen[name] = 0;
+    layoutColumns();
+    saveColumns();
+  }
+
+  // splitter wires the border on the right of column name. Cancelling
+  // pointerdown keeps the drag from selecting text, but the spec leaves
+  // open whether dblclick still follows; so a splitter counts a second press
+  // within DOUBLE_MS and DOUBLE_PX as the double click itself.
+  const DOUBLE_MS = 500;
+  const DOUBLE_PX = 4;
+  function splitter(name) {
+    const sep = document.getElementById(`split-${name}`);
+    let last = null;
+    sep.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      if (last && e.timeStamp - last.at < DOUBLE_MS && Math.abs(e.clientX - last.x) <= DOUBLE_PX) {
+        last = null;
+        resetColumn(name);
+        return;
+      }
+      last = { at: e.timeStamp, x: e.clientX };
+      sep.setPointerCapture(e.pointerId);
+      sep.classList.add('dragging');
+      document.body.classList.add('resizing');
+      const offset = e.clientX - drawn[name];
+      const move = (ev) => setColumn(name, ev.clientX - offset);
+      // lostpointercapture follows pointerup and pointercancel alike.
+      const end = () => {
+        sep.removeEventListener('pointermove', move);
+        sep.removeEventListener('lostpointercapture', end);
+        sep.classList.remove('dragging');
+        document.body.classList.remove('resizing');
+      };
+      sep.addEventListener('pointermove', move);
+      sep.addEventListener('lostpointercapture', end);
+    });
+    sep.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      setColumn(name, drawn[name] + (e.shiftKey ? 4 * step : step));
+    });
+    return sep;
+  }
+  const splitters = { sessions: splitter('sessions'), tree: splitter('tree') };
+  window.addEventListener('resize', layoutColumns);
+
   // ------------------------------------------------------------ events
 
   let sessionsTimer;
@@ -2310,9 +2428,11 @@
   }
 
   setInterval(() => { if (state.sessions.length) renderSessions(); }, 60000);
-  I18N.ready.then(() => {
+  I18N.ready.then(async () => {
     initTexts();
     renderLanguages();
+    Object.assign(chosen, await columnsLoaded);
+    layoutColumns();
     connect();
   });
 })();

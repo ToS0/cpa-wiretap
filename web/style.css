@@ -168,9 +168,22 @@ input, select {
 .tag.ok { background: var(--ok-bg); border-color: transparent; }
 .tag.live { color: var(--accent); }
 
-/* layout */
-#main { flex: 1; display: grid; grid-template-columns: 270px 1fr; min-height: 0; }
-#main.with-tree { grid-template-columns: 270px 330px 1fr; }
+/* layout. app.js sets --w-sessions and --w-tree from the widths the user
+   dragged the columns to; the fallbacks here are its starting widths. */
+#main { position: relative; flex: 1; display: grid; grid-template-columns: var(--w-sessions, 270px) 1fr; min-height: 0; }
+#main.with-tree { grid-template-columns: var(--w-sessions, 270px) var(--w-tree, 330px) 1fr; }
+/* A splitter is a strip of 7 px over the border on the right of a column,
+   out of the grid's flow; its middle 3 px light up while pointed at,
+   dragged or focused. */
+.splitter { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -2px; z-index: 2; cursor: col-resize; touch-action: none; }
+.splitter::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; transition: background-color .1s; }
+.splitter:hover::after, .splitter:focus-visible::after, .splitter.dragging::after { background: var(--accent); }
+.splitter:focus { outline: none; }
+#split-sessions { left: var(--w-sessions, 270px); }
+#split-tree { left: calc(var(--w-sessions, 270px) + var(--w-tree, 330px)); }
+#main:not(.with-tree) #split-tree { display: none; }
+body.resizing { user-select: none; }
+body.resizing * { cursor: col-resize !important; }
 #sessions { overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 0 0 40px; }
 #tree { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg); padding: 0 0 40px; }
 #chat { overflow-y: auto; padding: 14px 24px 120px; min-width: 0; }
@@ -495,6 +508,7 @@ mark.pseudo.restored.own { background: var(--hit); border-bottom: 0; border-radi
   #main { grid-template-columns: 1fr; grid-template-rows: 35vh 1fr; }
   #main.with-tree { grid-template-columns: 1fr; grid-template-rows: 22vh 28vh 1fr; }
   #sessions, #tree { border-right: 0; border-bottom: 1px solid var(--line); }
+  .splitter { display: none; }
   #chat { padding: 10px 12px 100px; }
   .block.k-user { margin-left: 0; }
 }

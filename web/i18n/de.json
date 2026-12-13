@@ -9,6 +9,9 @@
   "lang.auto": "Sprache des Browsers",
   "lang.not_saved": "Sprache nicht gespeichert: {reason}",
 
+  "columns.splitter.title": "Ziehen ändert die Breite der Spalte links davon, ebenso die Pfeiltasten, mit Umschalt in größeren Schritten. Ein Doppelklick stellt die Breite zurück.",
+  "columns.not_saved": "Spaltenbreite nicht gespeichert: {reason}",
+
   "header.help.title": "Erklärt die Begriffe dieser Ansicht ( ? )",
   "search.query.placeholder": "Suche in allem Geladenen  ( / )",
   "search.query.title": "Sucht in allen geladenen Anfragen aller Sitzungen. Die Taste / springt hierher.",

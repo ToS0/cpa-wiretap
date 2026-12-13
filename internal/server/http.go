@@ -129,6 +129,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/replacements/export", s.exportReplacements)
 	mux.HandleFunc("GET /api/locales", s.getLocales)
 	mux.HandleFunc("POST /api/language", s.setLanguage)
+	mux.HandleFunc("GET /api/columns", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.labels.Columns()) })
+	mux.HandleFunc("POST /api/columns", s.setColumns)
 	return s.guard(mux)
 }
 
@@ -315,6 +317,22 @@ func (s *Server) setLanguage(w http.ResponseWriter, r *http.Request) {
 	s.lang = ""
 	s.mu.Unlock()
 	writeJSON(w, map[string]string{"chosen": body.Language})
+}
+
+// setColumns saves the widths the user dragged the columns of the tab to
+// and answers with what the state file kept.
+func (s *Server) setColumns(w http.ResponseWriter, r *http.Request) {
+	var c labels.Columns
+	if err := readJSON(r, &c); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	kept, err := s.labels.SetColumns(c)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, msg.New("error.not_saved", msg.Args{"reason": err.Error()}))
+		return
+	}
+	writeJSON(w, kept)
 }
 
 func readJSON(r *http.Request, v any) error {

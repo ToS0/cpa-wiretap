@@ -9,6 +9,9 @@
   "lang.auto": "Browser language",
   "lang.not_saved": "Language not saved: {reason}",
 
+  "columns.splitter.title": "Drag to change the width of the column on the left, or use the arrow keys, with Shift in larger steps. A double click restores the width.",
+  "columns.not_saved": "Column width not saved: {reason}",
+
   "header.help.title": "Explains the terms of this view ( ? )",
   "search.query.placeholder": "Search everything loaded  ( / )",
   "search.query.title": "Searches all loaded requests of all sessions. The / key jumps here.",

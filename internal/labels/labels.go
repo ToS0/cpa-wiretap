@@ -1,8 +1,9 @@
 // Package labels keeps what the user says about sessions: a name of their
 // own and whether a session is hidden from the list, and besides the
-// language they chose for the tab. It is the one thing cpa-wiretap writes
-// to disk, a small JSON file with session ids, names, times and a language
-// tag and nothing of a conversation.
+// language they chose for the tab and the widths they gave its columns. It
+// is the one thing cpa-wiretap writes to disk, a small JSON file with
+// session ids, names, times, a language tag and two widths and nothing of a
+// conversation.
 package labels
 
 import (
@@ -22,6 +23,23 @@ import (
 // MaxName is the longest name kept, in characters.
 const MaxName = 120
 
+// MaxColumn is the widest column kept, in CSS pixels.
+const MaxColumn = 4000
+
+// Columns are the widths the user dragged the first two columns of the tab
+// to, in CSS pixels; zero is the width the tab starts with.
+type Columns struct {
+	Sessions int `json:"sessions"`
+	Tree     int `json:"tree"`
+}
+
+// clean puts each width into 0 … MaxColumn.
+func (c Columns) clean() Columns {
+	c.Sessions = min(max(c.Sessions, 0), MaxColumn)
+	c.Tree = min(max(c.Tree, 0), MaxColumn)
+	return c
+}
+
 // Label is what the user set for one session. Hidden is the time of the
 // session's newest request when the user hid it; the session stays hidden
 // until a newer request arrives.
@@ -39,6 +57,7 @@ func (l Label) Hides(last time.Time) bool {
 type file struct {
 	Version  int              `json:"version"`
 	Language string           `json:"language,omitempty"`
+	Columns  Columns          `json:"columns,omitzero"`
 	Sessions map[string]Label `json:"sessions"`
 }
 
@@ -48,6 +67,7 @@ type Book struct {
 	mu   sync.Mutex
 	m    map[string]Label
 	lang string
+	cols Columns
 }
 
 // DefaultPath is sessions.json in cpa-wiretap's directory below
@@ -90,6 +110,7 @@ func Open(path string) (*Book, error) {
 		}
 	}
 	b.lang = f.Language
+	b.cols = f.Columns.clean()
 	return b, nil
 }
 
@@ -116,6 +137,29 @@ func (b *Book) SetLanguage(tag string) error {
 		return err
 	}
 	return nil
+}
+
+// Columns returns the widths of the columns, zero where the user kept the
+// tab's own.
+func (b *Book) Columns() Columns {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.cols
+}
+
+// SetColumns keeps the widths of the columns, each put into 0 … MaxColumn,
+// writes the book and returns what it kept. When the write fails the change
+// is undone.
+func (b *Book) SetColumns(c Columns) (Columns, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	old := b.cols
+	b.cols = c.clean()
+	if err := b.save(); err != nil {
+		b.cols = old
+		return old, err
+	}
+	return b.cols, nil
 }
 
 // Get returns the label of a session, the zero label when it has none.
@@ -179,7 +223,7 @@ func (b *Book) save() error {
 	if b.path == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(file{Version: 1, Language: b.lang, Sessions: b.m}, "", "  ")
+	raw, err := json.MarshalIndent(file{Version: 1, Language: b.lang, Columns: b.cols, Sessions: b.m}, "", "  ")
 	if err != nil {
 		return err
 	}
