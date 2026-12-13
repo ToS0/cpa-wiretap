@@ -264,60 +264,290 @@
     return h('pre', null, code);
   }
 
-  // shellPieces cuts a command after &&, ||, | and ; outside quotes,
-  // spaces after the operator included. Nothing is dropped: the pieces
-  // joined are the command.
-  function shellPieces(cmd) {
-    const out = [];
-    let start = 0;
-    let quote = '';
-    let i = 0;
-    while (i < cmd.length) {
-      const c = cmd[i];
-      if (quote === "'") {
-        if (c === "'") quote = '';
-        i++;
-        continue;
-      }
-      if (c === '\\') { i += 2; continue; }
-      if (quote) {
-        if (c === '"') quote = '';
-        i++;
-        continue;
-      }
-      if (c === "'" || c === '"') { quote = c; i++; continue; }
-      const two = cmd.slice(i, i + 2);
-      const op = two === '&&' || two === '||' ? 2 : c === '|' || c === ';' ? 1 : 0;
-      if (!op) { i++; continue; }
-      let end = i + op;
-      while (end < cmd.length && (cmd[end] === ' ' || cmd[end] === '\t')) end++;
-      if (end < cmd.length) {
-        out.push(cmd.slice(start, end));
-        start = end;
-      }
-      i = end;
+  // ------------------------------------------------------------ shell layout
+
+  // shellLayout lays a one-line command out for the eye: a line for each
+  // statement and for each link of a chain with &&, || or |, the links one
+  // level in; do, then, else, the in of case and { open a level, done, fi,
+  // esac and } close it. Nothing breaks inside quotes, $( ), ( ), ${ },
+  // backticks or [[ ]], except the script of a shell call: the argument
+  // after -c of a shell or su, the remote command of ssh and the argument
+  // of eval open on lines of their own when the script has several.
+  const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'su']);
+  const SSH_VALUE = 'BbcDEeFIiJLlmOoPpRSWw'; // ssh options that take a value
+  const OPENS = new Set(['do', 'then', 'else', '{']);
+  const CLOSES = new Set(['done', 'fi', 'esac', '}', 'else', 'elif']);
+  const SCRIPT_NEST = 2; // a script inside a script, no deeper
+  const SLOT_WORDS = 64; // no script slot after this many words
+
+  const baseName = (w) => w.slice(w.lastIndexOf('/') + 1);
+
+  // scriptSlot tells whether the next word of a simple command with these
+  // words so far is the script of a shell call.
+  function scriptSlot(words) {
+    const n = words.length;
+    if (!n || n > SLOT_WORDS) return false;
+    const last = words[n - 1];
+    if (last === 'eval') return n === 1 || /^(?:if|while|until|!|time)$/.test(words[n - 2]);
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(last) && words.slice(0, -1).some((w) => SHELLS.has(baseName(w)))) return true;
+    const k = words.findIndex((w) => baseName(w) === 'ssh');
+    if (k < 0) return false;
+    let i = k + 1;
+    while (i < n && words[i].length > 1 && words[i].startsWith('-')) {
+      const w = words[i];
+      // -o takes the next word as its value, -oValue and -tt do not
+      i += [...w.slice(1)].findIndex((c) => SSH_VALUE.includes(c)) === w.length - 2 ? 2 : 1;
     }
-    out.push(cmd.slice(start));
-    return out.filter((p) => p !== '');
+    return n === i + 1; // the destination was the last word
   }
 
-  // bashBlock lays a one-line command out in pieces, each an inline block:
-  // a line breaks between pieces first, inside one only when it alone is
-  // too wide. The text stays as it was; copied, it is the same command.
-  function bashBlock(cmd) {
-    const pieces = cmd.includes('\n') ? [] : shellPieces(cmd);
-    if (pieces.length < 2 || cmd.length > HIGHLIGHT_LIMIT) return codeBlock(cmd, 'bash');
-    const hl = window.hljs && window.hljs.getLanguage('bash');
-    const code = h('code', { class: hl ? 'hljs language-bash' : null });
-    for (const p of pieces) {
-      const seg = h('span', { class: 'seg' });
-      try {
-        if (hl) seg.innerHTML = window.hljs.highlight(p, { language: 'bash', ignoreIllegals: true }).value;
-        else seg.textContent = p;
-      } catch {
-        seg.textContent = p;
+  // scanShell walks s from start as plain shell text, or as the inside of a
+  // script in single quotes, where '\'' and '"'"' stand for a single quote,
+  // or in double quotes, where \" stands for a double quote. It returns
+  // where the region ends, at its closing quote or the end of s, its line
+  // breaks as { at, indent }, and the quotes around the scripts it laid out
+  // as [from, to), all as offsets into s.
+  function scanShell(s, start, mode, base, nest) {
+    const breaks = [];
+    const quotes = [];
+    const frames = []; // per open level: indent of its first line, level before
+    const stack = []; // open quotes, substitutions, ${ } and backticks
+    let level = base; // indent of the next statement
+    let line = base; // indent of the current line
+    let words = []; // words of the current simple command
+    let word = -1; // start of the current word
+    let opened = false; // a keyword opened a level: the next word starts a line
+    let cond = false; // inside [[ ]], where && and || do not chain
+    let i = start;
+
+    const sqToken = (j) => {
+      if (mode !== 'sq') return s[j] === "'" ? 1 : 0;
+      if (s.startsWith("'\\''", j)) return 4;
+      return s.startsWith(`'"'"'`, j) ? 5 : 0;
+    };
+    const dqToken = (j) => (mode === 'dq' ? (s.startsWith('\\"', j) ? 2 : 0) : s[j] === '"' ? 1 : 0);
+    const atEnd = (j) => j >= s.length || (mode === 'sq' && s[j] === "'" && !sqToken(j)) || (mode === 'dq' && s[j] === '"');
+    const peek = (j) => {
+      let k = j;
+      while (k < s.length && !/[\s;&|<>()'"`\\]/.test(s[k])) k++;
+      return s.slice(j, k);
+    };
+    const scriptQuote = (j) => {
+      if (mode === 'plain' && s[j] === "'") return { n: 1, mode: 'sq' };
+      if (mode !== 'dq' && s[j] === '"') return { n: 1, mode: 'dq' };
+      return null;
+    };
+
+    const brk = (at, indent) => {
+      const last = breaks[breaks.length - 1];
+      if (last && last.at === at) last.indent = indent;
+      else breaks.push({ at, indent });
+      line = indent;
+    };
+
+    // opAt names the operator at j that ends a statement or links a chain;
+    // >| <& >& &> and the like are redirections.
+    const opAt = (j) => {
+      const c = s[j];
+      const next = s[j + 1];
+      if (c === ';') return { n: next === ';' ? (s[j + 2] === '&' ? 3 : 2) : next === '&' ? 2 : 1 };
+      if (c === '|') return s[j - 1] === '>' ? null : { n: next === '|' || next === '&' ? 2 : 1, chain: true };
+      if (c !== '&') return null;
+      if (next === '&') return { n: 2, chain: true };
+      return next === '>' || s[j - 1] === '>' || s[j - 1] === '<' ? null : { n: 1 };
+    };
+
+    const endWord = (j) => {
+      if (word < 0) return;
+      const w = s.slice(word, j);
+      word = -1;
+      words.push(w);
+      if (w === '[[') cond = true;
+      else if (w === ']]') cond = false;
+      const n = words.length;
+      const opens = (n === 1 && OPENS.has(w))
+        || (n > 1 && w === '{' && (words[0] === 'function' || words[n - 2].endsWith('()')))
+        || (n === 3 && w === 'in' && words[0] === 'case');
+      if (!opens) return;
+      frames.push({ line, level });
+      level = line + 1;
+      words = [];
+      opened = true;
+    };
+
+    // separator steps over the operator at j and the blanks after it and
+    // starts the next line there; ; do and ; then stay on their line.
+    const separator = (j, op) => {
+      let k = j + op.n;
+      while (s[k] === ' ' || s[k] === '\t') k++;
+      words = [];
+      cond = false;
+      if (atEnd(k)) return k;
+      if (op.chain) {
+        brk(k, level + 1);
+        return k;
       }
-      code.append(seg);
+      const next = peek(k);
+      if (next === 'do' || next === 'then') return k;
+      if (CLOSES.has(next) && frames.length) {
+        const f = frames.pop();
+        level = f.level;
+        brk(k, f.line);
+        return k;
+      }
+      brk(k, level);
+      return k;
+    };
+
+    // script lays out the quoted script that starts at j and returns the
+    // offset after its closing quote. A script of one line stays inline.
+    const script = (j, q) => {
+      const inner = scanShell(s, j + q.n, q.mode, line + 1, nest + 1);
+      if (inner.end >= s.length) return s.length; // not closed: a call still arriving
+      if (inner.breaks.length) {
+        const at = line;
+        quotes.push([j, j + q.n], ...inner.quotes, [inner.end, inner.end + 1]);
+        brk(j + q.n, at + 1);
+        breaks.push(...inner.breaks);
+        brk(inner.end, at);
+      }
+      return inner.end + 1;
+    };
+
+    while (!atEnd(i)) {
+      const c = s[i];
+      const top = stack[stack.length - 1];
+      if (top === "'") {
+        const q = sqToken(i);
+        if (q) stack.pop();
+        i += q || (mode === 'dq' && c === '\\' ? 2 : 1);
+        continue;
+      }
+      if (!top) {
+        if (c === ' ' || c === '\t') {
+          endWord(i);
+          i++;
+          continue;
+        }
+        const op = opAt(i);
+        if (op && !(cond && op.chain)) {
+          endWord(i);
+          i = separator(i, op);
+          continue;
+        }
+        if (word < 0) {
+          if (opened) {
+            opened = false;
+            brk(i, level);
+          }
+          if (c === '#') { // a comment, to the end of the region
+            while (!atEnd(i)) i++;
+            break;
+          }
+          word = i;
+          const q = nest < SCRIPT_NEST ? scriptQuote(i) : null;
+          if (q && scriptSlot(words)) {
+            i = script(i, q);
+            continue;
+          }
+        }
+      }
+      const dq = dqToken(i);
+      if (dq) {
+        if (top === '"') stack.pop();
+        else stack.push('"');
+        i += dq;
+        continue;
+      }
+      if (c === '\\') {
+        i += 2;
+        continue;
+      }
+      if (s.startsWith('${', i)) {
+        stack.push('{');
+        i += 2;
+        continue;
+      }
+      if (top === '"') {
+        if (s.startsWith('$(', i)) {
+          stack.push('(');
+          i += 2;
+          continue;
+        }
+        if (c === '`') stack.push('`');
+        i++;
+        continue;
+      }
+      const sq = sqToken(i);
+      if (sq) {
+        stack.push("'");
+        i += sq;
+        continue;
+      }
+      if (c === '(') stack.push('(');
+      else if (c === ')' && top === '(') stack.pop();
+      else if (c === '}' && top === '{') stack.pop();
+      else if (c === '`') {
+        if (top === '`') stack.pop();
+        else stack.push('`');
+      }
+      i++;
+    }
+    endWord(i);
+    return { end: i, breaks, quotes };
+  }
+
+  // shellLayout returns the lines of cmd as { from, to, indent }, joined
+  // they are cmd, and the quotes around laid-out scripts as [from, to).
+  function shellLayout(cmd) {
+    const { breaks, quotes } = scanShell(cmd, 0, 'plain', 0, 0);
+    const lines = [];
+    let from = 0;
+    let indent = 0;
+    for (const b of breaks) {
+      if (b.at <= from || b.at >= cmd.length) continue;
+      lines.push({ from, to: b.at, indent });
+      from = b.at;
+      indent = b.indent;
+    }
+    lines.push({ from, to: cmd.length, indent });
+    return { lines, quotes: quotes.sort((a, b) => a[0] - b[0]) };
+  }
+
+  // bashBlock shows a one-line command as shellLayout lays it out. Each
+  // line is an inline block as wide as the code: on screen a line of its
+  // own, copied no line break, so the copy is the command as it was. The
+  // quotes around a laid-out script are coloured apart, so that highlight.js
+  // does not take the rest of their line for a string. A command with line
+  // breaks of its own stays as written.
+  function bashBlock(cmd) {
+    if (cmd.includes('\n') || cmd.length > HIGHLIGHT_LIMIT) return codeBlock(cmd, 'bash');
+    const { lines, quotes } = shellLayout(cmd);
+    if (lines.length < 2) return codeBlock(cmd, 'bash');
+    const hl = window.hljs && window.hljs.getLanguage('bash');
+    const piece = (text) => {
+      const span = h('span');
+      try {
+        if (hl) span.innerHTML = window.hljs.highlight(text, { language: 'bash', ignoreIllegals: true }).value;
+        else span.textContent = text;
+      } catch {
+        span.textContent = text;
+      }
+      return span;
+    };
+    const code = h('code', { class: hl ? 'hljs language-bash' : null });
+    let q = 0;
+    for (const l of lines) {
+      const row = h('span', { class: `sl i${Math.min(l.indent, 8)}` });
+      let at = l.from;
+      while (q < quotes.length && quotes[q][0] < l.to) {
+        const [a, b] = quotes[q++];
+        if (a > at) row.append(piece(cmd.slice(at, a)));
+        row.append(h('span', { class: 'hljs-string', text: cmd.slice(a, b) }));
+        at = b;
+      }
+      if (at < l.to) row.append(piece(cmd.slice(at, l.to)));
+      code.append(row);
     }
     return h('pre', null, code);
   }
