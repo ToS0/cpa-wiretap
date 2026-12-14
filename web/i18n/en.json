@@ -214,6 +214,8 @@
   "block.thinking_redacted": "Thinking, encrypted",
   "block.thinking_length": { "one": "Thinking, {count} character, only the length in the log", "other": "Thinking, {count} characters, only the length in the log" },
   "block.no_text": "Position without text",
+  "block.binary": { "one": "Probably binary data read as text: {count} replacement or control character. Shown without Markdown.", "other": "Probably binary data read as text: {count} replacement or control characters. Shown without Markdown." },
+  "block.binary_title": "A decoder puts U+FFFD in place of every byte that is not valid UTF-8. A block counts as binary when it holds at least eight such replacement or control characters and they make up at least a tenth of its length. Markdown would turn stray asterisks, tildes and backticks into formatting.",
   "block.note.title": "Comparison with the fresh starts earlier in this session. A change here costs the prompt cache for everything after it.",
   "block.note.same": "unchanged in this session",
   "block.note.changed": "changed since an earlier fresh start of this session",

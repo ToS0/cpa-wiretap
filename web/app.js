@@ -709,10 +709,40 @@
     return h('pre', null, h('code', { text }));
   }
 
+  // unreadable counts the characters of text that stand for bytes rather
+  // than writing: U+FFFD, which a decoder puts in for every byte that is not
+  // UTF-8, and control characters other than tab, line feed, form feed and
+  // carriage return.
+  function unreadable(text) {
+    let n = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c === 0xfffd || c === 0x7f || (c < 0x20 && c !== 9 && c !== 10 && c !== 12 && c !== 13)) n++;
+    }
+    return n;
+  }
+
+  // binaryCount returns the number of unreadable characters when text looks
+  // like binary data read as text, otherwise 0: at least eight of them and at
+  // least a tenth of its length. A log with a few broken umlauts stays below.
+  function binaryCount(text) {
+    const n = unreadable(text);
+    return n >= 8 && n * 10 >= text.length ? n : 0;
+  }
+
+  // Kinds whose text comes from the client's serializer or is not shown.
+  const NOT_BINARY = ['tools', 'json', 'tool_use', 'media'];
+
   function renderBody(view, bad) {
     const text = view.text || '';
+    // Binary data goes out as plain text: Markdown would turn its stray
+    // asterisks, tildes and backticks into formatting.
+    const binary = NOT_BINARY.includes(view.kind) ? 0 : binaryCount(text);
     let out;
-    switch (view.kind) {
+    switch (binary ? 'binary' : view.kind) {
+      case 'binary':
+        out = h('div', { class: 'text-pre', text });
+        break;
       case 'user':
       case 'assistant':
         out = markdown(text);
@@ -738,7 +768,9 @@
     insertAt(out, breakPlaces, () => document.createElement('wbr'));
     markPseudonyms(out, bad ? 'pseudo bad' : 'pseudo');
     explain(out);
-    return out;
+    if (!binary) return out;
+    const notice = h('div', { class: 'notice', title: tr('block.binary_title'), text: tr('block.binary', { count: binary }) });
+    return h('div', null, notice, out);
   }
 
   // ------------------------------------------------------------ blocks

@@ -214,6 +214,8 @@
   "block.thinking_redacted": "Thinking, verschlüsselt",
   "block.thinking_length": "Thinking, {count} Zeichen, im Protokoll nur die Länge",
   "block.no_text": "Position ohne Text",
+  "block.binary": "Vermutlich Binärdaten, als Text gelesen: {count} Ersatz- oder Steuerzeichen. Ohne Markdown dargestellt.",
+  "block.binary_title": "Ein Decoder setzt U+FFFD für jedes Byte ein, das kein gültiges UTF-8 ist. Ein Block gilt als binär, wenn er mindestens acht solcher Ersatz- oder Steuerzeichen enthält und sie mindestens ein Zehntel seiner Länge ausmachen. Markdown würde verstreute Sterne, Tilden und Backticks als Formatierung lesen.",
   "block.note.title": "Vergleich mit den Neuanfängen früher in dieser Sitzung. Eine Änderung hier kostet den Prompt-Cache für alles danach.",
   "block.note.same": "unverändert in dieser Sitzung",
   "block.note.changed": "geändert gegenüber einem früheren Neuanfang dieser Sitzung",
