@@ -47,7 +47,7 @@
       stdout: [tr('harness.stdout.name'), tr('harness.stdout.hint')],
     };
     OUTCOME = { failed: tr('outcome.failed'), canceled: tr('outcome.canceled'), rejected: tr('outcome.rejected') };
-    // SUB_KIND names the kinds of the privacyfilter, see detect.go there.
+    // SUB_KIND names the kinds of pseudonymizer, see detect.go there.
     SUB_KIND = {
       host: tr('sub_kind.host'), domain: tr('sub_kind.domain'), path_segment: tr('sub_kind.path_segment'),
       filename: tr('sub_kind.filename'), person: tr('sub_kind.person'), email: tr('sub_kind.email'),
@@ -1920,7 +1920,7 @@
 
   // ------------------------------------------------------------ replacements
 
-  // The audit log of the privacyfilter says which original each pseudonym
+  // The audit log of pseudonymizer says which original each pseudonym
   // stands for. The tab keeps the rows of all sessions for the hints on
   // pseudonyms and shows them as a list in a dialog. A secret comes without
   // its original; the server never sends it.

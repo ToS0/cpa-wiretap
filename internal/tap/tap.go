@@ -109,7 +109,7 @@ func (t *Tap) Run() string { return t.run }
 func (t *Tap) Accept(method string, payload []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.closed || !t.configured {
+	if t.closed || !t.configured || t.cfg.Paused() {
 		return
 	}
 	if t.queued+int64(len(payload)) > t.cfg.Buffer {
@@ -204,7 +204,7 @@ func (t *Tap) apply(cfg Config) {
 	reopen := t.writer == nil || cfg.File != t.active.File || cfg.MaxSize != t.active.MaxSize ||
 		cfg.MaxFiles != t.active.MaxFiles || cfg.MaxAge != t.active.MaxAge || cfg.Thinking != t.active.Thinking
 	t.active = cfg
-	if reopen && t.writer != nil {
+	if (reopen || cfg.Paused()) && t.writer != nil {
 		t.writer.Close()
 		t.writer = nil
 	}

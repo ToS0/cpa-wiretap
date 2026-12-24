@@ -1,7 +1,7 @@
 # Host configuration of the local environment, CLIProxyAPI v8 layout.
 # lab/run.sh copies it and replaces @WORKDIR@ with the image's working
-# directory; without PRIVACY_SO it drops the lines from "privacyfilter
-# begin" to "privacyfilter end". Every key and term here is made up.
+# directory; without FILTER_SO it drops the lines from "pseudonymizer
+# begin" to "pseudonymizer end". Every key and term here is made up.
 config-version: 8
 
 server:
@@ -33,23 +33,14 @@ plugins:
   enabled: true
   dir: "plugins"
   configs:
-    # privacyfilter begin
-    privacyfilter:
+    # pseudonymizer begin
+    pseudonymizer:
       enabled: true
       priority: 10
-      mode: pseudonymize
-      salt_secret_path: "@WORKDIR@/plugins/linux/amd64/pseudonym.secret"
       terms:
         - value: "labhost7"
           kind: host
-      path:
-        enabled: true
-      packyme:
-        phone: false
-        id: false
-        bank_card: false
-    # privacyfilter end
+    # pseudonymizer end
     wiretap:
       enabled: true
-      priority: 100
-      file: "@WORKDIR@/wiretap/wire.jsonl"
+      priority: 200

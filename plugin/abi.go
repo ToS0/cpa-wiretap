@@ -78,6 +78,9 @@ var emptyOK = []byte(`{"ok":true,"result":{}}`)
 
 func main() {}
 
+// symbolInLibrary is an address inside this library, for libraryPath.
+func symbolInLibrary() unsafe.Pointer { return unsafe.Pointer(C.WiretapPluginCall) }
+
 //export cliproxy_plugin_init
 func cliproxy_plugin_init(hostAPI *C.cliproxy_host_api, plugin *C.cliproxy_plugin_api) (rc C.int) {
 	defer func() {

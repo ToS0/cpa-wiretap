@@ -33,7 +33,7 @@ const (
 
 // Waits around the audit log; variables for the tests.
 var (
-	auditWait    = 30 * time.Second // until the privacyfilter has created its file
+	auditWait    = 30 * time.Second // until pseudonymizer has created its file
 	auditPoll    = 2 * time.Second
 	auditSettle  = 3 * time.Second // from the container seeing the change to the host's reload
 	auditRecheck = 5 * time.Second // after deleting, until a late writer would have written again
@@ -86,10 +86,10 @@ type Status struct {
 	Audit     *AuditStatus   `json:"audit,omitempty"`
 }
 
-// AuditStatus is the state of the privacyfilter's audit log, which the app
+// AuditStatus is the state of pseudonymizer's audit log, which the app
 // switches on at start and off at the end. On says the app's line is in the
-// host configuration, Ready that the privacyfilter has created its file.
-// NoFilter says the proxy runs without privacyfilter, which is no fault:
+// host configuration, Ready that pseudonymizer has created its file.
+// NoFilter says the proxy runs without pseudonymizer, which is no fault:
 // there are no pseudonyms then and nothing to audit.
 type AuditStatus struct {
 	On       bool     `json:"on"`
@@ -643,7 +643,7 @@ func (a *App) Purge(ctx context.Context, logs, wireLog bool) error {
 	return err
 }
 
-// EnableAudit makes Run switch the privacyfilter's audit log on and read it;
+// EnableAudit makes Run switch pseudonymizer's audit log on and read it;
 // StopAudit switches it off again.
 func (a *App) EnableAudit() {
 	a.mu.Lock()
@@ -673,7 +673,7 @@ func (a *App) runAudit(ctx context.Context) {
 		return
 	}
 	if errors.Is(err, source.ErrNoFilter) {
-		a.logf("audit log off: the host configuration has no privacyfilter block")
+		a.logf("audit log off: the host configuration has no pseudonymizer block")
 		a.setAudit(func(s *AuditStatus) { s.NoFilter = true })
 		return
 	}
@@ -712,7 +712,7 @@ func (a *App) runAudit(ctx context.Context) {
 }
 
 // startAudit puts the app's line into the host configuration and waits
-// until the privacyfilter has created its file. Files left from an earlier
+// until pseudonymizer has created its file. Files left from an earlier
 // run go first; a line still there from a run that did not end cleanly is
 // taken over together with its file.
 func (a *App) startAudit(ctx context.Context) error {

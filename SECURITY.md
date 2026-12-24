@@ -1,7 +1,7 @@
 # Security policy
 Please report vulnerabilities privately, through “Report a vulnerability” on the repository's Security tab [1](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability), and not in a public issue. A report helps most with the version of the plugin or the commit of the app, the steps that show the problem, and what an attacker gains. Only the newest state of the default branch is supported.
 
-Flaws in CLIProxyAPI [2](https://github.com/router-for-me/CLIProxyAPI) or in privacyfilter belong to those projects.
+Flaws in CLIProxyAPI [2](https://github.com/router-for-me/CLIProxyAPI) or in pseudonymizer belong to those projects.
 
 ---
 
@@ -20,8 +20,8 @@ The protections of the app are listed under [Security](README.md#security) in th
 
 
 # Known by design
-- The wire log holds in plain text what the upstream got. Whoever can read it on the server reads the conversations, pseudonymized if privacyfilter runs in front of wiretap.
-- While cpa-wiretap runs, privacyfilter's audit log holds originals and their pseudonyms in plain text, owned by root with mode 0600.
+- The wire log holds in plain text what the upstream got. Whoever can read it on the server reads the conversations, pseudonymized if pseudonymizer runs in front of wiretap.
+- While cpa-wiretap runs, pseudonymizer's audit log holds originals and their pseudonyms in plain text, owned by root with mode 0600.
 - The server account cpa-wiretap uses has passwordless `sudo` for `tail`, `find`, `cat`, `rm` and `python3`, which amounts to root on the server, see [Server account](README.md#server-account).
 
 ---

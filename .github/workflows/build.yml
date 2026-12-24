@@ -1,0 +1,187 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The CLIProxyAPI release every library is installed into before a release.
+  HOST_VERSION: 8.1.37
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Test ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, packages: ./...}
+          # The app runs on Linux; elsewhere only the plugin has to hold.
+          - {runner: macos-15, packages: ./plugin ./internal/tap ./internal/wire ./internal/pack}
+          - {runner: windows-2025, packages: ./plugin ./internal/tap ./internal/wire ./internal/pack}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - run: go vet ./...
+      - run: go test ${{ matrix.packages }}
+
+  # Built in Debian bookworm, so the library loads in the image of CLIProxyAPI.
+  linux:
+    name: Build linux/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: golang:1.26-bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    env:
+      GOFLAGS: -buildvcs=false
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: CGO_ENABLED=1 go build -trimpath -buildmode=c-shared -ldflags "-s -w -X main.pluginVersion=${VERSION#v}" -o dist/wiretap.so ./plugin
+      - name: Check the glibc it needs
+        run: |
+          set -euo pipefail
+          max=$(objdump -T dist/wiretap.so | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "highest required glibc: ${max}"
+          test "$(printf '%s\n2.36\n' "${max}" | sort -V | tail -1)" = 2.36
+      - run: go run ./internal/pack -library dist/wiretap.so -version "${VERSION#v}" -os linux -arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'linux_${{ matrix.arch }}', path: 'dist/*.zip*', if-no-files-found: error}
+
+  native:
+    name: Build ${{ matrix.os }}/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: darwin, arch: amd64, runner: macos-15-intel}
+          - {os: darwin, arch: arm64, runner: macos-15}
+          - {os: windows, arch: amd64, runner: windows-2025}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - name: Build
+        run: CGO_ENABLED=1 go build -trimpath -buildmode=c-shared -ldflags "-s -w -X main.pluginVersion=${VERSION#v}" -o dist/wiretap.lib ./plugin
+      - run: go run ./internal/pack -library dist/wiretap.lib -version "${VERSION#v}" -os ${{ matrix.os }} -arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: {name: '${{ matrix.os }}_${{ matrix.arch }}', path: 'dist/*.zip*', if-no-files-found: error}
+
+  windows-arm64:
+    name: Build windows/arm64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - id: version
+        run: echo "number=${VERSION#v}" >> "${GITHUB_OUTPUT}"
+      - uses: go-cross/cgo-actions@v1
+        timeout-minutes: 45
+        env:
+          GOFLAGS: -trimpath -buildmode=c-shared
+        with:
+          dir: .
+          packages: ./plugin
+          targets: windows-arm64
+          out-dir: dist/arm64
+          output: wiretap.dll
+          flags: -ldflags=-s -w
+          x-flags: main.pluginVersion=${{ steps.version.outputs.number }}
+      - run: go run ./internal/pack -library dist/arm64/wiretap.dll -version "${VERSION#v}" -os windows -arch arm64
+      - uses: actions/upload-artifact@v4
+        with: {name: windows_arm64, path: 'dist/*.zip*', if-no-files-found: error}
+
+  # Every archive is installed into the real CLIProxyAPI on its own platform.
+  probe:
+    name: Probe ${{ matrix.target }}
+    needs: [linux, native, windows-arm64]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux_amd64, runner: ubuntu-24.04, host: linux_amd64.tar.gz}
+          - {target: linux_arm64, runner: ubuntu-24.04-arm, host: linux_aarch64.tar.gz}
+          - {target: darwin_amd64, runner: macos-15-intel, host: darwin_amd64.tar.gz}
+          - {target: darwin_arm64, runner: macos-15, host: darwin_aarch64.tar.gz}
+          - {target: windows_amd64, runner: windows-2025, host: windows_amd64.zip}
+          - {target: windows_arm64, runner: windows-11-arm, host: windows_aarch64.zip}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - uses: actions/download-artifact@v4
+        with: {name: '${{ matrix.target }}', path: probe/plugin}
+      - name: Fetch CLIProxyAPI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: CLIProxyAPI_${{ env.HOST_VERSION }}_${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          mkdir -p probe/host && cd probe/host
+          gh release download "v${HOST_VERSION}" -R router-for-me/CLIProxyAPI -p "${ARCHIVE}" -p checksums.txt
+          want=$(awk -v f="${ARCHIVE}" '$2 == f || $2 == "*" f {print $1}' checksums.txt)
+          got=$( (sha256sum "${ARCHIVE}" 2>/dev/null || shasum -a 256 "${ARCHIVE}") | awk '{print $1}')
+          test -n "${want}" && test "${want}" = "${got}"
+          case "${ARCHIVE}" in *.zip) unzip -q "${ARCHIVE}" ;; *) tar -xzf "${ARCHIVE}" ;; esac
+      - name: Install the plugin and drive the proxy
+        timeout-minutes: 5
+        env: {CGO_ENABLED: 0}
+        run: |
+          set -euo pipefail
+          unzip -q probe/plugin/*.zip -d probe/plugin
+          go run ./internal/hostprobe -host "$(ls probe/host/cli-proxy-api* | head -1)" -plugin "$(ls probe/plugin/wiretap.*)"
+
+  app:
+    name: Build the app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - run: build/app.sh "${VERSION#v}"
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: 'dist/*.tar.gz*', if-no-files-found: error}
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, probe, app]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64 windows_amd64 windows_arm64; do
+            test -f "wiretap_${VERSION#v}_${target}.zip"
+          done
+          cat -- *.sha256 | sort -k2 > checksums.txt
+          sha256sum -c checksums.txt
+          gh release create "${VERSION}" ./*.zip ./*.tar.gz checksums.txt -R "${GITHUB_REPOSITORY}" --verify-tag --title "${VERSION}" --generate-notes

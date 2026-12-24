@@ -1,9 +1,9 @@
 # cpa-wiretap
 Two parts in one Go module: wiretap, a plugin for CLIProxyAPI 8 [1](https://github.com/router-for-me/CLIProxyAPI) that records what goes over the wire to Anthropic and what comes back, and the local app cpa-wiretap, which shows this wire log together with the host's request log live in a browser tab on 127.0.0.1, sorted by Claude Code session.
 
-The plugin never changes the traffic. If the proxy runs a privacy plugin such as privacyfilter, wiretap records the request after pseudonymization on the way out and the events before restoration on the way back, so the wire log holds what the upstream actually got. The app puts next to it the client's plain text from the host's request log, shows where the prompt-cache prefix broke and why, and, with privacyfilter's audit log, which originals were replaced by which pseudonyms.
+The plugin never changes the traffic. If the proxy runs a privacy plugin such as pseudonymizer, wiretap records the request after pseudonymization on the way out and the events before restoration on the way back, so the wire log holds what the upstream actually got. The app puts next to it the client's plain text from the host's request log, shows where the prompt-cache prefix broke and why, and, with pseudonymizer's audit log, which originals were replaced by which pseudonyms.
 
-![cpa-wiretap: on the right exactly what goes to the model and what comes back, here a Bash call and its result. With a privacy plugin such as privacyfilter, the confidential values travel to the model and back as purple pseudonyms, and the plugin turns them back into the real values for the client, so the model never receives confidential information](docs/screenshot.png)
+![cpa-wiretap: on the right exactly what goes to the model and what comes back, here a Bash call and its result. With a privacy plugin such as pseudonymizer, the confidential values travel to the model and back as purple pseudonyms, and the plugin turns them back into the real values for the client, so the model never receives confidential information](docs/screenshot.png)
 
 Plugin and app share the event format in [internal/wire](internal/wire/event.go). The app keeps everything in memory and writes only its own state file, see [Names, hidden sessions and language](#names-hidden-sessions-and-language).
 
@@ -11,10 +11,10 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 
 
 # Requirements
-- CLIProxyAPI 8.0.77 on Linux amd64 in its Debian bookworm image. The plugin mirrors the plugin ABI of that version and is tested only with it.
+- CLIProxyAPI 8. The plugin mirrors the plugin ABI of 8.0.77 and is tested with 8.0.77 and 8.1.37. There are builds for Linux, macOS and Windows on amd64 and arm64.
 - Clients that speak the Claude format through the proxy, such as Claude Code. wiretap records requests whose source format is listed in `formats`, `claude` by default.
-- Optional: privacyfilter. The audit log and the list of replacements in cpa-wiretap need a build with pseudonymization and the `audit` option, such as the `pseudonymize` branch of cpa-plugin-privacyfilter [2](https://github.com/ToS0/cpa-plugin-privacyfilter/tree/pseudonymize). Everything else works without it.
-- Go 1.26 to build, and Podman for the plugin, which builds in a container, and for the lab.
+- Optional: pseudonymizer [2](https://github.com/ToS0/cpa-plugin-pseudonymizer), the privacy plugin this app knows best. The audit log and the list of replacements need it, or its predecessor, the `pseudonymize` branch of cpa-plugin-privacyfilter. Everything else works without it.
+- To build it yourself: Go 1.26, and Podman for the plugin, which builds in a container, and for the lab.
 - For the app: a Linux workstation with `ssh` and `xdg-open`, and on the server an account with passwordless `sudo` for a few commands, see [Server account](#server-account).
 
 ---
@@ -32,8 +32,8 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 | [internal/store/](internal/store/store.go) | index in memory: sessions, conversation tree, chains, prefix check, search, plain text |
 | [internal/source/](internal/source/source.go) | file access over ssh or in a local directory |
 | [internal/server/](internal/server/http.go) | HTTP, server-sent events, switch, purge, token and CSP |
-| [internal/audit/](internal/audit/audit.go) | reads privacyfilter's audit log into memory and builds the list of replacements |
-| [internal/pseudonym/](internal/pseudonym/pseudonym.go) | finds privacyfilter's pseudonyms in a text, by their form and by the list of replacements; [web/pseudonym.js](web/pseudonym.js) does the same in the tab |
+| [internal/audit/](internal/audit/audit.go) | reads pseudonymizer's audit log into memory and builds the list of replacements |
+| [internal/pseudonym/](internal/pseudonym/pseudonym.go) | finds pseudonymizer's pseudonyms in a text, by their form and by the list of replacements; [web/pseudonym.js](web/pseudonym.js) does the same in the tab |
 | [internal/words/](internal/words/words.go) | dictionary check against hunspell files |
 | [internal/labels/](internal/labels/labels.go) | session names, hidden sessions and the language in a JSON file on the workstation |
 | [internal/msg/](internal/msg/msg.go) | server messages as keys with arguments, put into words by the tab |
@@ -41,6 +41,8 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 | [cmd/cpa-wiretap/](cmd/cpa-wiretap/main.go) | entry point of the app |
 | [lab/](lab/run.sh) | local environment with host, upstream stand-in and test client |
 | [build/](build/plugin.sh) | plugin build in a container, first rollout to a server |
+| [internal/pack/](internal/pack/main.go) | packs a library for the plugin store |
+| [internal/hostprobe/](internal/hostprobe/main.go) | installs the library into a real CLIProxyAPI and checks it |
 
 ---
 
@@ -49,29 +51,10 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 A c-shared library that the host loads into its own process. Every hook answers at once and empty; splitting, hashing and writing happen in a goroutine of their own.
 
 
-## Build
-```
-build/plugin.sh 0.1.0
-```
-The script builds inside `golang:1.26-bookworm` under Podman and leaves `dist/wiretap-v0.1.0.so`, printing its SHA-256 and the highest glibc symbol version it needs. For the host image `debian:bookworm-slim` that may be at most 2.36; version 0.1.0 needs 2.34.
-
-
 ## Install
-By hand: copy the library into the host's plugin directory, `plugins/linux/amd64/` for the amd64 image, add the block from [Configuration](#configuration) under `plugins.configs` in the host's `config.yaml`, and restart the proxy. A configuration reload does not load a new plugin. On load the host deletes every other file with the same plugin ID from the plugin directory, so an older version belongs in `plugins/archive/` first.
+From the plugin store: open the plugin store in the management center, find **Wiretap** and install it. By hand: unpack the archive for the proxy's platform from the [releases](https://github.com/ToS0/cpa-wiretap/releases) into `<plugins.dir>/<os>/<arch>/`, for example `plugins/linux/amd64/`, add the block below and restart the proxy.
 
-For a Docker Compose stack on a server there is a script for the first rollout:
-```
-build/rollout.sh 0.1.0 <ssh-destination> <stack-dir> [priority]
-```
-It stops before changing anything if a wiretap library is installed or `config.yaml` has a `wiretap` block. Otherwise it copies the library into the home of the ssh account, installs it with `sudo install` as root 0644 under `plugins/linux/amd64/`, backs up `config.yaml` as the next `config-backup-NN.yaml`, writes the block in place on the same inode, because the container mounts the file, and restarts the compose service named by `SERVICE`, `cliproxyapi` by default. The default `priority` is 200. As `file` it sets `wiretap/wire.jsonl` in the plugin directory, under the path at which `docker-compose.yml` mounts `./plugins` into the container.
-
-The rollout counts as accepted when wiretap registers within 60 s after the restart, privacyfilter as well if `config.yaml` has a block for it, and wiretap then logs no error for 30 s. Otherwise the script writes the backup back, moves the library to `plugins/archive/`, and restarts once more if privacyfilter did not register. `wire.jsonl` appears only with the first request through the proxy.
-
-There is no update script. An update means: build the new version, move the old library to `plugins/archive/`, install the new one, restart.
-
-
-## Configuration
-A block of its own under `plugins.configs` in the host's `config.yaml`. Its priority must be higher than that of a privacy plugin; with a lower one wiretap would see the restored plain text on the way back.
+**After the installation the plugin records nothing** until its block sets a `priority` above 0; until then the proxy's log says `wiretap registered but records nothing`. Set it higher than that of any privacy plugin:
 ```yaml
 plugins:
   enabled: true
@@ -79,7 +62,46 @@ plugins:
     wiretap:
       enabled: true
       priority: 200
-      file: wiretap/wire.jsonl
+```
+There are two reasons for the pause. The host runs plugins by priority, and between equals by name. Two plugins fresh from the store both have 0, so pseudonymizer would run before wiretap, and on the way back wiretap would write the restored plain text to disk. And the wire log holds the content of every conversation, which should not begin to be written because somebody tried a button.
+
+Look at the first records before you rely on it: with a privacy plugin in front, `wire.jsonl` must hold its stand-ins and no original. The plugin cannot check that by itself, because it does not learn the priorities of the others.
+
+
+## Build
+```
+build/plugin.sh 1.0.0
+```
+The script builds for Linux amd64 inside `golang:1.26-bookworm` under Podman and leaves `dist/wiretap-v1.0.0.so`, printing its SHA-256 and the highest glibc symbol version it needs. For the host image `debian:bookworm-slim` that may be at most 2.36; version 1.0.0 needs 2.34.
+
+`internal/hostprobe` installs a built library into a real CLIProxyAPI binary, drives it as client and upstream, and checks what the plugin promises, with `-filter` also the order behind pseudonymizer:
+```
+go run ./internal/hostprobe -host <cli-proxy-api> -plugin <library> [-filter <pseudonymizer library>]
+```
+
+
+## Rollout to a server
+For a Docker Compose stack on a server there is a script for the first rollout:
+```
+build/rollout.sh 1.0.0 <ssh-destination> <stack-dir> [priority]
+```
+It stops before changing anything if a wiretap library is installed or `config.yaml` has a `wiretap` block. Otherwise it copies the library into the home of the ssh account, installs it with `sudo install` as root 0644 under `plugins/linux/amd64/`, backs up `config.yaml` as the next `config-backup-NN.yaml`, writes the block in place on the same inode, because the container mounts the file, and restarts the compose service named by `SERVICE`, `cliproxyapi` by default. The default `priority` is 200. As `file` it sets `wiretap/wire.jsonl` in the plugin directory, under the path at which `docker-compose.yml` mounts `./plugins` into the container.
+
+The rollout counts as accepted when wiretap registers within 60 s after the restart, the privacy plugin as well if `config.yaml` has a block for pseudonymizer or privacyfilter, and wiretap then logs no error for 30 s. Otherwise the script writes the backup back, moves the library to `plugins/archive/`, and restarts once more if the privacy plugin did not register. `wire.jsonl` appears only with the first request through the proxy.
+
+An update by hand means: move the old library to `plugins/archive/`, install the new one, restart. On load the host deletes every other file with the same plugin ID from the plugin directory.
+
+
+## Configuration
+A block of its own under `plugins.configs` in the host's `config.yaml`, here with every key at its default except `enabled` and `priority`:
+```yaml
+plugins:
+  enabled: true
+  configs:
+    wiretap:
+      enabled: true
+      priority: 200
+      file: ""
       max_size_mb: 50
       max_files: 5
       max_age_days: 7
@@ -89,7 +111,8 @@ plugins:
 ```
 | Key | Default | Meaning |
 |---|---|---|
-| `file` | `wiretap/wire.jsonl` | current file; a relative path counts from the host's working directory, not from the library |
+| `priority` | 0, paused | place among the host's plugins; must be above 0 and above that of a privacy plugin, see [Install](#install) |
+| `file` | empty | current file; empty means `wiretap/wire.jsonl` next to the installed library, a relative path counts from the host's working directory |
 | `max_size_mb` | 50 | rotation by size; the file also rotates daily |
 | `max_files` | 5 | files kept, the current one included |
 | `max_age_days` | 7 | the plugin deletes older rotated files |
@@ -107,7 +130,7 @@ JSON lines with mode 0600. Before authentication the plugin writes only HMAC dig
 
 
 # Lab
-A local environment for development: a Podman pod with the CLIProxyAPI 8.0.77 image pinned by digest, wiretap, and a stand-in for Anthropic. Nothing goes to Anthropic or to a server.
+A local environment for development: a Podman pod with the CLIProxyAPI 8.1.37 image pinned by digest, wiretap, and a stand-in for Anthropic. Nothing goes to Anthropic or to a server.
 ```
 lab/run.sh up        # build the stand-in, copy the plugins, start the pod
 lab/run.sh client    # test scenario against 127.0.0.1:18317
@@ -117,8 +140,9 @@ lab/run.sh down      # remove the pod, keep the state directory
 | Variable | Default | Meaning |
 |---|---|---|
 | `WIRETAP_SO` | newest `dist/wiretap-v*.so` | wiretap library |
-| `PRIVACY_SO` | none | a privacyfilter library; without it the lab drops the privacyfilter block from [lab/config.yaml](lab/config.yaml) and runs with wiretap alone |
-| `LAB_DIR` | a directory under `~/.cache` | state and files of the pod; `up` empties `upstream/`, `wiretap/` and `logs/` there |
+| `LAB_IMAGE` | CLIProxyAPI 8.1.37 | another image of the host |
+| `FILTER_SO` | none | a pseudonymizer library; without it the lab drops the pseudonymizer block from [lab/config.yaml](lab/config.yaml) and runs with wiretap alone |
+| `LAB_DIR` | a directory under `~/.cache` | state and files of the pod; `up` empties `upstream/`, `logs/` and the wire log there |
 
 The host reaches the stand-in in [lab/upstream](lab/upstream/main.go) through the `base-url` of a made-up Claude API key [3](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/config.example.yaml#L849). At start the host fetches a few things from the internet by itself, among them an asset of the management center from GitHub.
 
@@ -132,11 +156,11 @@ One binary on the workstation. It keeps index and contents in memory only, reads
 
 
 ## Start
-Without flags the app connects to the server over ssh:
+The releases hold the app for Linux as `cpa-wiretap_<version>_linux_<arch>.tar.gz`. Without flags it connects to the server over ssh:
 ```
-go run ./cmd/cpa-wiretap
+cpa-wiretap
 ```
-or once built with `go build -o ~/.local/bin/cpa-wiretap ./cmd/cpa-wiretap`. Where to connect is in `~/.config/cpa-wiretap/config.yaml`; with `$XDG_CONFIG_HOME` set the app looks there instead of `~/.config`, and `-config` names another file. Without the file the app stops and prints a template. An example:
+From source it is `go run ./cmd/cpa-wiretap`, or once built with `go build -o ~/.local/bin/cpa-wiretap ./cmd/cpa-wiretap`. Where to connect is in `~/.config/cpa-wiretap/config.yaml`; with `$XDG_CONFIG_HOME` set the app looks there instead of `~/.config`, and `-config` names another file. Without the file the app stops and prints a template. An example:
 ```yaml
 server: admin@proxy-host                            # ssh destination or Host from ~/.ssh/config
 stack: /srv/cliproxyapi                             # directory with config.yaml and logs/ on the server
@@ -150,7 +174,7 @@ wire_file: plugins/linux/amd64/wiretap/wire.jsonl   # relative to stack or absol
 | `stack` | absolute path of the compose stack on the server; every command runs in this directory |
 | `service` | compose service of the proxy, for `docker compose exec` |
 | `container_config` | path of `config.yaml` as the container sees it |
-| `wire_file` | wire log, relative to `stack` or absolute; after `build/rollout.sh` it is `plugins/linux/amd64/wiretap/wire.jsonl` |
+| `wire_file` | wire log, relative to `stack` or absolute; with the plugin's default it is `plugins/linux/amd64/wiretap/wire.jsonl` |
 | `plugin_dir` | optional: directory of the plugin libraries, relative to `stack` or absolute, default `plugins/linux/amd64`; the [audit log](#audit-log) goes there |
 | `container_plugin_dir` | optional: the same directory as the container sees it; default is `plugin_dir` below the directory of `container_config` |
 
@@ -161,7 +185,8 @@ wire_file: plugins/linux/amd64/wiretap/wire.jsonl   # relative to stack or absol
 | `-addr` | address of the HTTP server, loopback only, default a random port on 127.0.0.1 |
 | `-no-browser` | do not open the tab, only print its address |
 | `-state` | state file, see [Names, hidden sessions and language](#names-hidden-sessions-and-language) |
-| `-no-audit` | do not switch on privacyfilter's audit log |
+| `-no-audit` | do not switch on pseudonymizer's audit log |
+| `-version` | print the version and exit |
 | `-lang` | language of the tab for this run, ahead of the one chosen in the tab |
 | `-words` | dictionaries for the mark “word” in the replacements, comma-separated; default one for each installed language, of several regions the one of the locale from `LC_ALL`, `LC_MESSAGES` or `LANG`, else such as `de_DE`, and `en_US` for English, see [Interface](#interface) |
 
@@ -190,17 +215,17 @@ Behind the local HTTP server there is thus an account that gets root on the serv
 
 
 ## Audit log
-While the app runs, privacyfilter's audit log is on. It is the file `audit.log` in the plugin directory, root 0600, in which privacyfilter records in plain text which original it replaced with which pseudonym and which pseudonyms it restored. The app reads it into memory only; the status bar shows the number of mappings.
+While the app runs, pseudonymizer's audit log is on. It is the file `audit.log` in the plugin directory, root 0600, in which pseudonymizer records in plain text which original it replaced with which pseudonym and which pseudonyms it restored. The app reads it into memory only; the status bar shows the number of mappings.
 
-At start the app deletes leftovers of earlier runs and inserts this line as the first key of the `privacyfilter` block in `config.yaml`, with the path from `container_plugin_dir`:
+At start the app deletes leftovers of earlier runs and inserts this line as the first key of the `pseudonymizer` block in `config.yaml`, with the path from `container_plugin_dir`:
 ```yaml
       audit: {path: <container_plugin_dir>/audit.log}  # cpa-wiretap
 ```
-The host reloads the configuration, privacyfilter creates the file, and the app waits for it up to 30 s. A relative path does not work, because privacyfilter resolves it against the `.shadow` directory the host loads the libraries from. The app computes the new `config.yaml` itself; on the server `sudo -n python3` compares the SHA-256 with the version read and writes only if it is still the same, in place like the switch. If the block is missing, appears twice or has an `audit` of its own, the app writes nothing and says so in the status bar. If `config.yaml` has no privacyfilter block at all, the status bar says “without privacyfilter” and all of this stays off.
+The host reloads the configuration, pseudonymizer creates the file, and the app waits for it up to 30 s. The path is absolute, because privacyfilter resolves a relative one against the `.shadow` directory the host loads the libraries from. The app computes the new `config.yaml` itself; on the server `sudo -n python3` compares the SHA-256 with the version read and writes only if it is still the same, in place like the switch. If the block is missing, appears twice or has an `audit` of its own, the app writes nothing and says so in the status bar. If `config.yaml` has no pseudonymizer block at all, the status bar says “without pseudonymizer” and all of this stays off.
 
 After Ctrl+C the app removes the line, waits until the container sees the change, and deletes `audit.log` and `audit.log.1` three seconds later. Five seconds after that it looks again and deletes a second time if a response still running has created the file anew; the host does not close the old instance of the plugin on reload. The steps appear in the terminal; a second Ctrl+C stops the cleanup, and the next start cleans up instead. If the line stays, after a crash for instance, the next start takes over line and file, and its end cleans up. If the app runs twice, the one that quits first switches the log off for both. With `-no-audit` it starts without the audit log and leaves `config.yaml` alone.
 
-Mappings from before the start are missing from the log. privacyfilter keeps its tables on reload and writes a `map` line only for a mapping it creates. If the model repeats an older pseudonym, it appears with its original in a `restored` line. How many mappings are missing shows the list of replacements under [Interface](#interface); a restart of the proxy while the app runs fills them in.
+Mappings from before the start are missing from the log. pseudonymizer keeps its tables on reload and writes a `map` line only for a mapping it creates. If the model repeats an older pseudonym, it appears with its original in a `restored` line. How many mappings are missing shows the list of replacements under [Interface](#interface); a restart of the proxy while the app runs fills them in.
 
 
 ## Against the lab
@@ -211,7 +236,7 @@ lab/run.sh up
 lab/run.sh client
 go run ./cmd/cpa-wiretap -local "$LAB_DIR"
 ```
-`-wire-file` sets the path of the wire log relative to the directory, default `wiretap/wire.jsonl`. `-container-dir` says where the container mounts the directory, by default the working directory of the image; the path in the audit line comes from it. Switch, purge and audit log then act on the files there. Without `PRIVACY_SO` the lab has no privacyfilter, and the status bar says so.
+`-wire-file` sets the path of the wire log relative to the directory, default `plugins/linux/amd64/wiretap/wire.jsonl`. `-container-dir` says where the container mounts the directory, by default the working directory of the image; the path in the audit line comes from it. Switch, purge and audit log then act on the files there. Without `FILTER_SO` the lab has no pseudonymizer, and the status bar says so.
 
 
 ## Interface
@@ -225,11 +250,11 @@ What Claude Code itself writes into a message of role user appears collapsed as 
 
 At the top the app searches everything loaded, with filters for session, role and tool; `/` puts the cursor into the search field. On the right of the status bar are the switch for `request-log`, number and size of the files of both logs, the state of the audit log with the number of mappings and the button “Replacements …”, the rotated files of the wire log to load, and “Purge …”, which deletes after confirmation in a dialog and then also empties the app's memory.
 
-“Replacements …” opens the list of what privacyfilter replaced according to the audit log, for the chosen session or for all: for each original its pseudonyms, kind, sessions, first line in the log and how often the way back restored it. If an original is in one of the dictionaries, by default one for each language in `/usr/share/hunspell` unless `-words` names others as names there or as paths to `.dic` files, it carries the mark “word” and sorts first. Inflected forms count through common English and German endings when the stem carries affix flags, such as “events” for `event/SM`; the rules in the `.aff` files are not evaluated. A click on a row shows up to 100 places from the loaded requests, with the originals in place of the pseudonyms, and a click on a place opens it in the conversation. Below are strings in pseudonym form without a mapping. In the conversation the tooltip of a pseudonym names its original. Names of people, MAC addresses and addresses without tag have no form of their own; the tab marks them as pseudonyms only through this list, see [Decisions in the app](#decisions-in-the-app). Secrets, kind `secret` or a pseudonym with `PF_`, leave the Go process only as their length.
+“Replacements …” opens the list of what pseudonymizer replaced according to the audit log, for the chosen session or for all: for each original its pseudonyms, kind, sessions, first line in the log and how often the way back restored it. If an original is in one of the dictionaries, by default one for each language in `/usr/share/hunspell` unless `-words` names others as names there or as paths to `.dic` files, it carries the mark “word” and sorts first. Inflected forms count through common English and German endings when the stem carries affix flags, such as “events” for `event/SM`; the rules in the `.aff` files are not evaluated. A click on a row shows up to 100 places from the loaded requests, with the originals in place of the pseudonyms, and a click on a place opens it in the conversation. Below are strings in pseudonym form without a mapping. In the conversation the tooltip of a pseudonym names its original. Names of people, MAC addresses and addresses without tag have no form of their own; the tab marks them as pseudonyms only through this list, see [Decisions in the app](#decisions-in-the-app). Secrets, kind `secret` or a pseudonym with `PF_`, leave the Go process only as their length.
 
-Above the list stands how many mappings from before the start are missing. For each session the app takes the size of its table after the newest request, `table=` in that request's line of the audit log, minus the entries the log knows; sessions without a request since the start do not count. The tables live only in privacyfilter's memory. A restart of the proxy empties them and aborts running answers; after it, the next request of each session writes all its mappings into the log.
+Above the list stands how many mappings from before the start are missing. For each session the app takes the size of its table after the newest request, `table=` in that request's line of the audit log, minus the entries the log knows; sessions without a request since the start do not count. The tables live only in pseudonymizer's memory. A restart of the proxy empties them and aborts running answers; after it, the next request of each session writes all its mappings into the log.
 
-“Export” at the bottom of the dialog downloads the list as a JSON file for an agent session that examines privacyfilter. The file is named `replacements-<session or all>-<YYYYMMDD-HHMM>.json`, with originals it ends in `-originals.json`. It explains its fields in English under `notes` and adds to each row and to each pseudonym form without a mapping its newest places, as excerpts with pseudonyms, as the model saw them; the endpoint behind the button takes `places` from 0 to 100, default 3. Session and “words only” apply, the text filter does not. Originals and session names are only in the file with the box “with originals” ticked, secrets even then only with their length. The server sends the file as an attachment, so the app's CSP need not allow `blob:` URLs.
+“Export” at the bottom of the dialog downloads the list as a JSON file for an agent session that examines pseudonymizer. The file is named `replacements-<session or all>-<YYYYMMDD-HHMM>.json`, with originals it ends in `-originals.json`. It explains its fields in English under `notes` and adds to each row and to each pseudonym form without a mapping its newest places, as excerpts with pseudonyms, as the model saw them; the endpoint behind the button takes `places` from 0 to 100, default 3. Session and “words only” apply, the text filter does not. Originals and session names are only in the file with the box “with originals” ticked, secrets even then only with their length. The server sends the file as an attachment, so the app's CSP need not allow `blob:` URLs.
 
 
 ## Names, hidden sessions and language
@@ -286,11 +311,11 @@ wiretap therefore records inside the proxy, behind the filter, and cpa-wiretap s
 
 ## Data flow
 ```
-Out    Claude Code ─► before auth: wiretap writes HMAC digests only ─► privacyfilter pseudonymizes
-                   ─► after auth:  wiretap records ─► privacyfilter, second pass
+Out    Claude Code ─► before auth: wiretap writes HMAC digests only ─► pseudonymizer pseudonymizes
+                   ─► after auth:  wiretap records ─► pseudonymizer, second pass
                    ─► executor ─► Anthropic
 Back   Anthropic   ─► executor restores tool and model names
-                   ─► wiretap records every event ─► privacyfilter restores ─► Claude Code
+                   ─► wiretap records every event ─► pseudonymizer restores ─► Claude Code
 
 Server        wiretap ─► wire log (JSON lines, text of the wire side only, with pseudonyms)
               host    ─► logs/v1-messages-*.log (both sides in plain text, only with request-log: true)
@@ -312,7 +337,7 @@ Hence:
 - On the way back it runs before the restoration, so the pseudonyms are still in the text. It is still not the raw wire: the executor rewrites every line before a hook sees it, with `restoreClaudeOAuthToolNamesFromStreamLine` and `restoreResponseModel` [11](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/runtime/executor/claude_executor_stream.go#L426-L438).
 
 What the recording does not see:
-- what the privacy plugin's second pass still replaces after it; privacyfilter logs every such case with the request ID, so the gap stays visible;
+- what the privacy plugin's second pass still replaces after it; pseudonymizer logs every such case with the request ID, so the gap stays visible;
 - what the executor changes on the way out after all hooks, see [Host behaviour](#host-behaviour);
 - tool and model names as Anthropic sends them back, because the executor restores them before the hooks.
 
@@ -367,8 +392,8 @@ The plugin is built in `golang:1.26-bookworm`, because the target image is `debi
 - Chains, the sequences of requests with the longest common run of positions, serve only the prefix check. As navigation they are no use, because every compaction and every changed tool list starts a new one. Where a request continues no earlier one, the timeline marks it “Fresh start”.
 - Harness attachments are recognized by the beginning of a text block in role user: `<system-reminder>`, `[SYSTEM NOTIFICATION` and `<task-notification>`, “Note: … changed on disk” in the first line, `CRITICAL: Respond with TEXT ONLY` as compaction order, “This session is being continued from a previous conversation” as the summary after it, `[Request interrupted by user`, `<local-command-caveat>` and `<local-command-stdout>`. A command the user types, such as `/compact`, comes as a block of its own with `<command-name>` and stays user. A new form from Claude Code appears as user until it is in `harnessMarks`.
 - Where the prefix breaks, the app reads from the digests of the wire log, so for the state after the hooks and before the executor; whether the break comes from the client or from the filter, it reads from the digests of the event `client`, without the request log. After a restart of the proxy these digests no longer match those before it; for the first request of each chain the app then shows whether the prefix broke, but not by whom.
-- Pseudonyms are recognized the same way in the server's counts and in the tab's marks. By form only where no real value has it: a prefix with twelve hex digits, or an address of privacyfilter's marker ranges with its tag, as privacyfilter's own `ShapedSpans` does. A bare address of `100.64.0.0/10` or a MAC beginning with `02:` can just as well be a Tailscale node or a Docker container. Names of people, MAC addresses, addresses without tag and the whole of a domain, file name or e-mail address come from the list of replacements, so the tab knows them only once the audit log has named them. That list counts for all sessions, as it always did for the tooltips, although privacyfilter keeps one table per conversation: a name that is a pseudonym in one session is marked in another as well, even where it is a real name there, and in the plain text it then counts as a pseudonym the way back missed. A letter, digit or mark of any script next to a pseudonym makes it part of a word. privacyfilter takes every byte of a multi-byte character for a letter, which would hide a pseudonym in „quotation marks“ or behind a dash, and so from the red count of the plain text.
-- The export of the replacements is JSON with the explanation of its fields inside, so an agent can read it without this document. Originals and session names go in only with a box that starts unticked: the agent session does run through privacyfilter, but what privacyfilter recognized only from context, a path segment, a file name or a person, it may miss in a bare list, and a session name can come from the plain text of the request log. The server builds the file and sends it as an attachment. If the tab created it as a `blob:` URL, the CSP would have to allow that, and Firefox blocks such downloads under a strict CSP at least in iframes [28](https://github.com/arberosmani/workaround-csp-frame-src-blocked-on-firefox).
+- Pseudonyms are recognized the same way in the server's counts and in the tab's marks. By form only where no real value has it: a prefix with twelve hex digits, or an address of pseudonymizer's marker ranges with its tag, as pseudonymizer's own `ShapedSpans` does. A bare address of `100.64.0.0/10` or a MAC beginning with `02:` can just as well be a Tailscale node or a Docker container. Names of people, MAC addresses, addresses without tag and the whole of a domain, file name or e-mail address come from the list of replacements, so the tab knows them only once the audit log has named them. That list counts for all sessions, as it always did for the tooltips, although pseudonymizer keeps one table per conversation: a name that is a pseudonym in one session is marked in another as well, even where it is a real name there, and in the plain text it then counts as a pseudonym the way back missed. A letter, digit or mark of any script next to a pseudonym makes it part of a word. pseudonymizer takes every byte of a multi-byte character for a letter, which would hide a pseudonym in „quotation marks“ or behind a dash, and so from the red count of the plain text.
+- The export of the replacements is JSON with the explanation of its fields inside, so an agent can read it without this document. Originals and session names go in only with a box that starts unticked: the agent session does run through pseudonymizer, but what pseudonymizer recognized only from context, a path segment, a file name or a person, it may miss in a bare list, and a session name can come from the plain text of the request log. The server builds the file and sends it as an attachment. If the tab created it as a `blob:` URL, the CSP would have to allow that, and Firefox blocks such downloads under a strict CSP at least in iframes [28](https://github.com/arberosmani/workaround-csp-frame-src-blocked-on-firefox).
 
 
 ## Alternatives not taken
@@ -392,10 +417,10 @@ Observed in the lab with CLIProxyAPI 8.0.77 and access by API key:
 - Before and after authentication the hooks carry the same `RequestID` and `TraceID`. The hook after authentication ran once per execution, checked with a single credential only. The first call per stream comes with `ChunkIndex` −1 and an empty body, an abort ends with `Outcome` `canceled` and status 0, and at start the host registers the plugin about eleven times.
 - The host rejects the registration if `Author` or `GitHubRepository` is empty.
 - A configuration reload does not load a new plugin, only a restart does. Writing the configuration back without the block detaches the plugin from the hooks without the host logging `plugin unloaded`. The plugin opens its file only with the first request, so an acceptance check that wants a file after the restart fails as long as nobody uses the proxy.
-- A configuration reload switches privacyfilter's audit log on and off without a restart; privacyfilter creates `audit.log` on reload and logs “privacyfilter: audit log on”.
-- The host loads each library from a copy [33](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/pluginhost/shadow.go#L56-L59) [34](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/pluginhost/loader_unix.go#L179-L187), in the lab in `plugins/linux/amd64/.shadow`, and passes no `plugin_dir`; privacyfilter derives its directory with `dladdr` from the path of the loaded library. In the lab it resolves relative paths against `.shadow`, at start and on reload, and a relative `terms_file` with the file in the plugin directory put it into its blocking state both times.
+- A configuration reload switches pseudonymizer's audit log on and off without a restart; pseudonymizer creates `audit.log` on reload and logs “pseudonymizer: audit log on”.
+- The host loads each library from a copy [33](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/pluginhost/shadow.go#L56-L59) [34](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/pluginhost/loader_unix.go#L179-L187), in the lab in `plugins/linux/amd64/.shadow`, and passes no `plugin_dir`; pseudonymizer derives its directory with `dladdr` from the path of the loaded library. In the lab it resolves relative paths against `.shadow`, at start and on reload, and a relative `terms_file` with the file in the plugin directory put it into its blocking state both times.
 
-On a production host with the same 8.0.77 release, privacyfilter loaded the same relative `terms_file` from the real plugin directory, at start and across four configuration reloads, three of them switching the audit log on, and never entered the blocking state. Why the lab finds `.shadow` instead is not known.
+On a production host with the same 8.0.77 release, pseudonymizer loaded the same relative `terms_file` from the real plugin directory, at start and across four configuration reloads, three of them switching the audit log on, and never entered the blocking state. Why the lab finds `.shadow` instead is not known.
 
 
 ## Open questions
@@ -409,7 +434,7 @@ On a production host with the same 8.0.77 release, privacyfilter loaded the same
 
 # Sources
 1. [router-for-me/CLIProxyAPI on GitHub](https://github.com/router-for-me/CLIProxyAPI)
-2. [ToS0/cpa-plugin-privacyfilter, branch pseudonymize](https://github.com/ToS0/cpa-plugin-privacyfilter/tree/pseudonymize)
+2. [ToS0/cpa-plugin-pseudonymizer](https://github.com/ToS0/cpa-plugin-pseudonymizer)
 3. [CLIProxyAPI v8.0.77, config.example.yaml: base-url for a Claude endpoint of one's own](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/config.example.yaml#L849)
 4. [CLIProxyAPI config.example.yaml, section observability.logs with request-log](https://raw.githubusercontent.com/router-for-me/CLIProxyAPI/main/config.example.yaml)
 5. [CLIProxyAPI v8.0.77, adapters_interceptors.go: request hooks run over activeRecords()](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.77/internal/pluginhost/adapters_interceptors.go#L144)

@@ -14,9 +14,9 @@ import (
 )
 
 // The export is the list of replacements as a JSON file for an agent
-// session that debugs the privacyfilter. The originals and the names of
+// session that debugs pseudonymizer. The originals and the names of
 // the sessions go in only on request: the agent session runs through the
-// privacyfilter too, and what it recognised only by context, such as a
+// pseudonymizer too, and what it recognised only by context, such as a
 // path segment, a file name or a person, it may miss in a bare list. The
 // places are the snippets as the model saw them, with pseudonyms.
 
@@ -28,7 +28,7 @@ const (
 // exportNotes explains the fields to whoever reads the file.
 // It is in English whatever the language of the tab: an agent reads it.
 var exportNotes = map[string]string{
-	"about": "Replacements of the privacyfilter from its audit log, exported by cpa-wiretap. An original is what the privacyfilter replaced before upload, the pseudonym what the model saw instead. " +
+	"about": "Replacements of pseudonymizer from its audit log, exported by cpa-wiretap. An original is what pseudonymizer replaced before upload, the pseudonym what the model saw instead. " +
 		"Prefixes of pseudonyms: h- host, d- domain or path segment, f- file name, u- user, PF_ secret; people get ordinary names, IP and MAC addresses get addresses from ranges of their own.",
 	"originals":          "true: the file holds the originals in plain text and the names of the sessions. false: rows[].original and sessions are missing.",
 	"session":            "ID of the exported session; without the field, all sessions.",
@@ -36,14 +36,14 @@ var exportNotes = map[string]string{
 	"places_each":        "Most places per row.",
 	"audit.on":           "false: cpa-wiretap ran with -no-audit, the list is empty.",
 	"audit.since":        "First line of the audit log. It runs only while cpa-wiretap runs and starts afresh with every start.",
-	"audit.missing":      "Mappings from before audit.since that the file lacks: per session the table size reported by the privacyfilter minus the known entries, summed over audit.counted sessions with requests since audit.since.",
+	"audit.missing":      "Mappings from before audit.since that the file lacks: per session the table size reported by pseudonymizer minus the known entries, summed over audit.counted sessions with requests since audit.since.",
 	"audit.dictionaries": "Dictionaries behind rows[].word.",
 	"rows[].original":    "Replaced text. Missing without originals and for secrets.",
 	"rows[].secret":      "Length of a secret in characters; the original of a secret is never in the file.",
-	"rows[].kind":        "Kind according to the privacyfilter: ipv4, ipv6, cidr, mac, email, host, domain, path_segment, filename, person, iban, url, uuid, hexid, fingerprint, serial, secret.",
-	"rows[].word":        "The original is in one of the dictionaries, inflected forms included. This is a heuristic over endings, not an evaluation of the .aff rules. A hint that the privacyfilter replaces ordinary words as well.",
+	"rows[].kind":        "Kind according to pseudonymizer: ipv4, ipv6, cidr, mac, email, host, domain, path_segment, filename, person, iban, url, uuid, hexid, fingerprint, serial, secret.",
+	"rows[].word":        "The original is in one of the dictionaries, inflected forms included. This is a heuristic over endings, not an evaluation of the .aff rules. A hint that pseudonymizer replaces ordinary words as well.",
 	"rows[].older":       "No map line since audit.since; the mapping is known only because the way back swapped the pseudonym back in an answer.",
-	"rows[].pseudonyms":  "Pseudonyms of this original. The privacyfilter keeps a table per session, so one original can have several.",
+	"rows[].pseudonyms":  "Pseudonyms of this original. Pseudonymizer keeps a table per session, so one original can have several.",
 	"rows[].sessions":    "IDs of the sessions; an empty entry means the request belongs to no loaded session.",
 	"rows[].first":       "First line of the audit log for this original.",
 	"rows[].restored":    "How often the way back swapped a pseudonym of this row back in answers of the model.",

@@ -9,7 +9,7 @@ import (
 
 // SecretKind and SecretPrefix mark the rows of secrets: kind "secret" in a
 // map line, "PF_" in front of the pseudonym (PrefixSecret in pseudo/render.go
-// of the privacyfilter). The overview never hands their originals out, so a
+// of pseudonymizer). The overview never hands their originals out, so a
 // key cannot end up in a screenshot of the tab.
 const (
 	SecretKind   = "secret"
@@ -19,7 +19,7 @@ const (
 // Overview is the list of replacements for one scope, one session or all.
 //
 // Missing counts rows the tables of the scope's sessions hold that the book
-// knows nothing about, because the privacyfilter added them before the
+// knows nothing about, because pseudonymizer added them before the
 // audit log was on. Counted is the number of sessions this rests on: those
 // with a request line since Since. A session without one is not counted.
 type Overview struct {

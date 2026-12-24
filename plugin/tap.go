@@ -33,6 +33,7 @@ func capabilities() hostapi.Registration {
 // a plugin whose reconfigure fails, and logs why.
 func register(configYAML []byte) (hostapi.Registration, error) {
 	cfg, err := tap.ParseConfig(configYAML)
+	cfg.Resolve(defaultFile())
 	plug.Lock()
 	defer plug.Unlock()
 	if err != nil {
@@ -47,7 +48,10 @@ func register(configYAML []byte) (hostapi.Registration, error) {
 			hostLog(level, message, fields)
 		})
 	}
-	if plug.tap.Configure(cfg) {
+	switch changed := plug.tap.Configure(cfg); {
+	case changed && cfg.Paused():
+		hostLog("warn", "wiretap registered but records nothing: set priority in its configuration to a number above 0 and above that of a privacy plugin, for example 200", map[string]any{"version": pluginVersion})
+	case changed:
 		hostLog("info", "wiretap registered", map[string]any{
 			"version":     pluginVersion,
 			"file":        cfg.File,

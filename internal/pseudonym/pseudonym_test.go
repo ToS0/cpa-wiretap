@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Values in the privacyfilter's pseudonym form are assembled at run time,
+// Values in pseudonymizer's pseudonym form are assembled at run time,
 // so no file of the repository holds one; see CONTRIBUTING.md.
 var (
 	hex12   = strings.Repeat("a1", 6)

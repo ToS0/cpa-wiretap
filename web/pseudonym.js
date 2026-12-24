@@ -1,4 +1,4 @@
-// cpa-wiretap, the pseudonyms of the privacyfilter in a text, by the rules
+// cpa-wiretap, the pseudonyms of pseudonymizer in a text, by the rules
 // of internal/pseudonym on the server, which explains them at length. In
 // short: by shape where no real value has it, a prefix h-, d-, f-, u- or
 // PF_ with twelve lower-case hex digits, or an address of the filter's

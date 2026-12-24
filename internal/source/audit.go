@@ -18,9 +18,8 @@ import (
 // the operator, and the app leaves the file alone.
 //
 // The path in the line is absolute, as the container sees it. A relative one
-// resolves against the directory the plugin was loaded from, and in the lab
-// that is plugins/linux/amd64/.shadow, where the host keeps copies of the
-// libraries, not the folder next to them.
+// is resolved by privacyfilter against the directory the host loaded it from,
+// plugins/linux/amd64/.shadow, not against the folder next to it.
 const (
 	// AuditName is the file the privacyfilter writes.
 	AuditName = "audit.log"
@@ -28,6 +27,8 @@ const (
 	// DefaultPluginDir holds the plugin libraries, in the stack on the server
 	// as in the state directory of the lab.
 	DefaultPluginDir = "plugins/linux/amd64"
+	// DefaultWireFile is where the plugin writes when its block names no file.
+	DefaultWireFile = DefaultPluginDir + "/wiretap/wire.jsonl"
 	// DefaultContainerDir is the working directory of the proxy image, where
 	// config.yaml and plugins/ are mounted.
 	DefaultContainerDir = "/CLIProxyAPI"

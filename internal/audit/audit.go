@@ -1,9 +1,9 @@
-// Package audit reads the audit log of the privacyfilter: which original it
+// Package audit reads the audit log of pseudonymizer: which original it
 // replaced by which pseudonym in which request, and which pseudonyms the
 // return path swapped back. The lines hold the originals in clear text, so the
 // book lives in memory only.
 //
-// The format is the one audit.go of the privacyfilter writes, one record per
+// The format is the one audit.go of pseudonymizer writes, one record per
 // line, tab-separated, a value in Go quotes when it has a tab, a line break,
 // a control character or space at either end:
 //

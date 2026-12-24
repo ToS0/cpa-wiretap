@@ -8,7 +8,7 @@
 // names the user gave sessions and which ones they hid, by default
 // ~/.local/state/cpa-wiretap/sessions.json.
 //
-// Unless started with -no-audit, it switches the privacyfilter's audit log
+// Unless started with -no-audit, it switches pseudonymizer's audit log
 // on in the host configuration while it runs, and after Ctrl+C takes the
 // line out again and deletes the file.
 package main
@@ -40,8 +40,11 @@ const template = `server: admin@proxy-host           # ssh destination or Host f
 stack: /path/to/compose/stack       # directory with config.yaml and logs/ on the server
 service: cliproxyapi                # compose service of the proxy
 container_config: /path/in/container/config.yaml
-wire_file: wiretap/wire.jsonl       # relative to stack or absolute
+wire_file: plugins/linux/amd64/wiretap/wire.jsonl   # relative to stack or absolute
 `
+
+// version is set at build time with -ldflags "-X main.version=…".
+var version = "dev"
 
 func defaultConfig() string {
 	dir, err := os.UserConfigDir()
@@ -101,15 +104,20 @@ func openBrowser(url string) {
 func main() {
 	configPath := flag.String("config", defaultConfig(), "configuration file for the server")
 	local := flag.String("local", "", "read a local directory instead of using ssh, such as the lab's")
-	wireFile := flag.String("wire-file", "wiretap/wire.jsonl", "with -local: wire log relative to the directory")
+	wireFile := flag.String("wire-file", source.DefaultWireFile, "with -local: wire log relative to the directory")
 	containerDir := flag.String("container-dir", source.DefaultContainerDir, "with -local: where the container mounts the directory")
 	addr := flag.String("addr", "127.0.0.1:0", "address of the HTTP server, loopback only")
 	noBrowser := flag.Bool("no-browser", false, "do not open a browser, only print the address")
 	statePath := flag.String("state", "", "file for session names, hidden sessions and the language (default ~/.local/state/cpa-wiretap/sessions.json)")
-	noAudit := flag.Bool("no-audit", false, "do not switch on the privacyfilter's audit log")
+	noAudit := flag.Bool("no-audit", false, "do not switch on pseudonymizer's audit log")
 	lang := flag.String("lang", "", "language of the tab for this run, e.g. en or de; ahead of the one chosen in the tab")
 	dicts := flag.String("words", words.Default(), "dictionaries for the mark “word” in the replacements, comma-separated: names in "+words.Dir+" such as de_DE, or paths to .dic files; empty for none")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("cpa-wiretap", version)
+		return
+	}
 	log.SetPrefix("cpa-wiretap: ")
 
 	if *statePath == "" {

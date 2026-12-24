@@ -12,14 +12,14 @@ import (
 	"github.com/ToS0/cpa-wiretap/internal/source"
 )
 
-const auditConfig = "observability:\n  logs:\n    request-log: false\nplugins:\n  configs:\n    privacyfilter:\n      enabled: true\n"
+const auditConfig = "observability:\n  logs:\n    request-log: false\nplugins:\n  configs:\n    pseudonymizer:\n      enabled: true\n"
 
 const mapLine = "2026-12-05T18:00:00Z\tmap\treq-1\thost\tlaborhost7\th-eins\n"
 
 // labLine is the line the app writes for a local directory.
 var labLine = source.AuditLine(path.Join(source.DefaultContainerDir, source.DefaultPluginDir, source.AuditName))
 
-// auditLab is a lab with a privacyfilter block and the plugin folder.
+// auditLab is a lab with a pseudonymizer block and the plugin folder.
 func auditLab(t *testing.T, config string) (*lab, string) {
 	t.Helper()
 	saved := []time.Duration{auditWait, auditPoll, auditSettle, auditRecheck}
@@ -75,7 +75,7 @@ func TestAuditLifecycle(t *testing.T) {
 	appendLine(t, file+".1", "Rest eines früheren Laufs\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// the privacyfilter creates its file once it reads the line, as
+	// pseudonymizer creates its file once it reads the line, as
 	// newAuditLog does, and writes a request's rows
 	go func() {
 		for ctx.Err() == nil {
@@ -112,7 +112,7 @@ func TestAuditLifecycle(t *testing.T) {
 }
 
 func TestAuditTakesOver(t *testing.T) {
-	on := strings.Replace(auditConfig, "    privacyfilter:\n", "    privacyfilter:\n      "+labLine+"\n", 1)
+	on := strings.Replace(auditConfig, "    pseudonymizer:\n", "    pseudonymizer:\n      "+labLine+"\n", 1)
 	l, file := auditLab(t, on)
 	appendLine(t, file, mapLine)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -126,7 +126,7 @@ func TestAuditTakesOver(t *testing.T) {
 	}
 }
 
-// TestAuditLeavesForeignLog: a privacyfilter block with an audit key of its
+// TestAuditLeavesForeignLog: a pseudonymizer block with an audit key of its
 // own makes the app refuse, and the file that key writes stays, at the start
 // and at the stop.
 func TestAuditLeavesForeignLog(t *testing.T) {
@@ -152,7 +152,7 @@ func TestAuditLeavesForeignLog(t *testing.T) {
 	}
 }
 
-// TestAuditWithoutFilter: a proxy without privacyfilter is no fault; the
+// TestAuditWithoutFilter: a proxy without pseudonymizer is no fault; the
 // status says so, and the configuration stays as it is.
 func TestAuditWithoutFilter(t *testing.T) {
 	plain := "observability:\n  logs:\n    request-log: false\nplugins:\n  configs:\n    wiretap:\n      enabled: true\n"
@@ -175,7 +175,7 @@ func TestAuditWithoutFilter(t *testing.T) {
 }
 
 func TestWithoutAudit(t *testing.T) {
-	on := strings.Replace(auditConfig, "    privacyfilter:\n", "    privacyfilter:\n      "+labLine+"\n", 1)
+	on := strings.Replace(auditConfig, "    pseudonymizer:\n", "    pseudonymizer:\n      "+labLine+"\n", 1)
 	l, _ := auditLab(t, on)
 	app := NewApp(context.Background(), l.source(), NewHub(), nil)
 	if err := app.StopAudit(context.Background(), func(string) {}); err != nil || app.Status().Audit != nil {

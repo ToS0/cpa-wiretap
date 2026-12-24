@@ -71,6 +71,7 @@ func chunk(req string, i int, data string) hostapi.StreamChunkInterceptRequest {
 func newTap(t *testing.T, mutate func(*Config)) (*Tap, string) {
 	t.Helper()
 	cfg := Defaults()
+	cfg.Priority = 200
 	cfg.File = filepath.Join(t.TempDir(), "wiretap", "wire.jsonl")
 	if mutate != nil {
 		mutate(&cfg)
@@ -292,14 +293,14 @@ func TestParseConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.File != "/x/w.jsonl" || cfg.MaxSize != 2<<20 || cfg.MaxFiles != 3 || cfg.MaxAge != 24*time.Hour ||
+	if cfg.Priority != 100 || cfg.Paused() || cfg.File != "/x/w.jsonl" || cfg.MaxSize != 2<<20 || cfg.MaxFiles != 3 || cfg.MaxAge != 24*time.Hour ||
 		cfg.Thinking != ThinkingLength || strings.Join(cfg.Formats, ",") != "claude,openai" {
 		t.Fatalf("cfg %+v", cfg)
 	}
 	if d, _ := ParseConfig([]byte("enabled: true\n")); !d.Equal(Defaults()) {
 		t.Fatalf("defaults %+v", d)
 	}
-	for _, bad := range []string{"thinking: alles\n", "max_files: 0\n", "max_size_mb: viel\n"} {
+	for _, bad := range []string{"thinking: alles\n", "max_files: 0\n", "max_size_mb: viel\n", "priority: hoch\n"} {
 		if _, err := ParseConfig([]byte(bad)); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -313,5 +314,54 @@ func TestPeekRequestID(t *testing.T) {
 	}
 	if peekRequestID([]byte(`{"x":1}`)) != "" {
 		t.Fatal("found an id in nothing")
+	}
+}
+
+// Without a priority of its own the plugin writes nothing, not even an empty
+// file, and it stops and starts again with the configuration.
+func TestPausedWithoutPriority(t *testing.T) {
+	for _, block := range []string{"enabled: true\n", "enabled: true\npriority: 0\n", "enabled: true\npriority: -1\n"} {
+		if cfg, err := ParseConfig([]byte(block)); err != nil || !cfg.Paused() {
+			t.Errorf("%q: paused=%v err=%v, want paused", block, cfg.Paused(), err)
+		}
+	}
+	tp, path := newTap(t, func(c *Config) { c.Priority = 0 })
+	send := func(req string) {
+		tp.Accept(hostapi.MethodRequestInterceptAfter, payload(t, intercept(req, "claude", body(t, "x", "hello"), nil)))
+		tp.Flush()
+	}
+	send("r1")
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("a paused plugin created %s (err=%v)", filepath.Dir(path), err)
+	}
+	cfg := Defaults()
+	cfg.File, cfg.Priority = path, 200
+	if !tp.Configure(cfg) {
+		t.Fatal("setting the priority changed nothing")
+	}
+	send("r2")
+	cfg.Priority = 0
+	tp.Configure(cfg)
+	send("r3")
+	var got []string
+	for _, ev := range events(t, path) {
+		if ev.Ev == wire.KindRequest {
+			got = append(got, ev.Req)
+		}
+	}
+	if strings.Join(got, " ") != "r2" {
+		t.Fatalf("recorded %q, want r2 alone", got)
+	}
+}
+
+func TestResolveKeepsAConfiguredFile(t *testing.T) {
+	cfg := Defaults()
+	cfg.Resolve("/plugins/wiretap/wire.jsonl")
+	if cfg.File != "/plugins/wiretap/wire.jsonl" {
+		t.Fatalf("file %q", cfg.File)
+	}
+	cfg.Resolve("/other")
+	if cfg.File != "/plugins/wiretap/wire.jsonl" {
+		t.Fatalf("a configured file was replaced by %q", cfg.File)
 	}
 }

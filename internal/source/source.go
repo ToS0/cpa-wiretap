@@ -26,7 +26,7 @@ type File struct {
 }
 
 // Stats lists the files of the request log, of the wire log and of the
-// privacyfilter's audit log.
+// pseudonymizer's audit log.
 type Stats struct {
 	Logs  []File `json:"logs"`
 	Wire  []File `json:"wire"`
@@ -66,7 +66,7 @@ type Source interface {
 	// AuditState tells whether AuditLine is in the host configuration, as
 	// the file on disk and as the running container sees it.
 	AuditState(ctx context.Context) (Switch, error)
-	// SetAudit puts AuditLine into the privacyfilter block of the host
+	// SetAudit puts AuditLine into pseudonymizer block of the host
 	// configuration or takes it out, in place; nothing happens when the file
 	// already is that way. Before it writes, once the edit is known to fit,
 	// it calls before, if not nil, and stops when that fails.

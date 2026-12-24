@@ -1,6 +1,6 @@
-// Package pseudonym finds the pseudonyms of the privacyfilter in a text, in
+// Package pseudonym finds the pseudonyms of pseudonymizer in a text, in
 // two ways. By shape, for the shapes no real value has, as ShapedSpans in
-// pseudo/shapes.go of the privacyfilter does: one of the prefixes h-, d-,
+// pseudo/shapes.go of pseudonymizer does: one of the prefixes h-, d-,
 // f-, u- and PF_ with twelve lower-case hex digits, and an address of the
 // filter's marker ranges, 100.64.0.0/10 and fdff:5046:5346::/48, in canonical
 // spelling with the tag of address_tags behind it, "~" and four hex digits.
@@ -12,7 +12,7 @@
 //
 // A pseudonym stands on word boundaries: a letter, digit or mark of any
 // script next to it makes it part of a longer word, unless a percent escape
-// such as %20 ends in front of it. The privacyfilter takes every byte of a
+// such as %20 ends in front of it. Pseudonymizer takes every byte of a
 // multi-byte rune for a letter; here a quotation mark such as „ or a dash
 // in front of a pseudonym is a boundary, so the tab also shows a pseudonym
 // the filter's boundary rule would pass over on the way back.
@@ -30,14 +30,14 @@ import (
 )
 
 const (
-	hexWidth     = 12    // HexShort and HexSecret of the privacyfilter
+	hexWidth     = 12    // HexShort and HexSecret of pseudonymizer
 	prefixSecret = "PF_" // PrefixSecret
 	tagSep       = '~'   // detect.AddressTagSep
 	tagLen       = 1 + 4 // the separator and detect.AddressTagHex digits
 	maxAddrText  = len("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")
 )
 
-// The marker ranges of the privacyfilter, cgnatPrefix and ulaPseudoPrefix in
+// The marker ranges of pseudonymizer, cgnatPrefix and ulaPseudoPrefix in
 // pseudo/render.go.
 var (
 	cgnatRange = netip.MustParsePrefix("100.64.0.0/10")

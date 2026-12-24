@@ -86,6 +86,16 @@ type Metadata struct {
 	Version          string
 	Author           string
 	GitHubRepository string
+	ConfigFields     []ConfigField
+}
+
+// ConfigField describes one key of the plugin's block for the management
+// center, pluginapi.ConfigField.
+type ConfigField struct {
+	Name        string
+	Type        string
+	EnumValues  []string
+	Description string
 }
 
 // WiretapMetadata is wiretap's metadata, shown by the host in its management
@@ -97,6 +107,15 @@ func WiretapMetadata(version string) Metadata {
 		Version:          version,
 		Author:           "ToS0",
 		GitHubRepository: "https://github.com/ToS0/cpa-wiretap",
+		ConfigFields: []ConfigField{
+			{Name: "file", Type: "string", Description: "Current wire log. Empty: wiretap/wire.jsonl next to the installed library. A relative path counts from the proxy's working directory."},
+			{Name: "max_size_mb", Type: "integer", Description: "Rotate the file at this size; it also rotates daily. Default 50."},
+			{Name: "max_files", Type: "integer", Description: "Files kept, the current one included. Default 5."},
+			{Name: "max_age_days", Type: "integer", Description: "Delete older rotated files. Default 7."},
+			{Name: "thinking", Type: "enum", EnumValues: []string{"text", "length"}, Description: "Record thinking as text (default) or only its length."},
+			{Name: "formats", Type: "array", Description: "Client formats to record. Default [claude], Anthropic Messages."},
+			{Name: "buffer_mb", Type: "integer", Description: "Queue in front of the writer; when it is full, events are dropped and counted. Default 64."},
+		},
 	}
 }
 

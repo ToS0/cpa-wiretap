@@ -541,7 +541,7 @@ func (s *SSH) SetAudit(ctx context.Context, on bool, before func(context.Context
 	return err
 }
 
-// AuditLog implements Source with sudo tail -F; the privacyfilter writes the
+// AuditLog implements Source with sudo tail -F; pseudonymizer writes the
 // file with mode 0600.
 func (s *SSH) AuditLog(ctx context.Context) (io.ReadCloser, error) {
 	return s.stream(ctx, "sudo -n tail -n +1 -F -- "+quote(s.auditPath))

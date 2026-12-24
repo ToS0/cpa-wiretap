@@ -20,7 +20,7 @@ node --check web/app.js && node --check web/i18n.js && node --check web/pseudony
 ```
 A change to the plugin or to what it records also goes through the [Lab](README.md#lab): `build/plugin.sh <version>`, then `lab/run.sh up` and `lab/run.sh client`. The client checks, among other things, that no pseudonym reaches the client.
 
-Tests build their own data. Please do not add real logs, wire files, audit logs or session contents, not even pseudonymized ones. Values in privacyfilter's pseudonym form are assembled at run time, as in the existing tests.
+Tests build their own data. Please do not add real logs, wire files, audit logs or session contents, not even pseudonymized ones. Values in pseudonymizer's pseudonym form are assembled at run time, as in the existing tests.
 
 ---
 
