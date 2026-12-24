@@ -15,7 +15,7 @@
 # ./plugins mount in docker-compose.yml.
 #
 # Accepted when, after the restart, wiretap registers within 60 s, and
-# privacyfilter as well if config.yaml has a block for it, and wiretap logs no
+# the filter (pseudonymizer or privacyfilter) as well if config.yaml has a block for it, and wiretap logs no
 # error for 30 s. The plugin opens its file with the
 # first request, so a missing wire.jsonl only means no traffic yet. Otherwise
 # the script copies the backup back into config.yaml, which detaches the plugin
@@ -68,7 +68,8 @@ backup=$(printf 'config-backup-%02d.yaml' $((10#${last:-0} + 1)))
 [[ ! -e $backup ]] || { say "$backup exists already"; exit 1; }
 cid=$(docker compose ps -q "$service" </dev/null)
 [[ -n $cid ]] || { say "container of $service is not running"; exit 1; }
-filter=$(grep -cE '^[[:space:]]+privacyfilter:' config.yaml || true)
+# The filter in front of wiretap: pseudonymizer, or privacyfilter before it.
+filter=$(grep -oE '^[[:space:]]+(pseudonymizer|privacyfilter):' config.yaml | tr -d ' \t:' | head -1 || true)
 
 read -r -d '' insert <<'PY' || true
 import sys
@@ -115,7 +116,7 @@ wait_for() {
 	return 1
 }
 failed() { grep -qiE 'wiretap.*(error|panic|cannot|rejected|fail)|(error|panic|cannot|rejected|fail).*wiretap' <<<"$(recent)"; }
-show() { grep -iE 'wiretap|plugin_id=privacyfilter' <<<"$(recent)" | cut -c1-400 || true; }
+show() { grep -iE 'wiretap|plugin_id=(pseudonymizer|privacyfilter)' <<<"$(recent)" | cut -c1-400 || true; }
 restart() {
 	since=$(date -u +%Y-%m-%dT%H:%M:%S)
 	started=$(date +%s)
@@ -132,9 +133,9 @@ rollback() {
 	if [[ ${2:-} == restart ]]; then
 		say "restarting without wiretap"
 		restart
-		wait_for 'plugin registered plugin_id=privacyfilter' &&
-			say "privacyfilter registered" ||
-			say "WARNING: privacyfilter not registered after the second restart either"
+		[[ -z $filter ]] || { wait_for "plugin registered plugin_id=$filter" &&
+			say "$filter registered" ||
+			say "WARNING: $filter not registered after the second restart either"; }
 	fi
 	show
 	exit 1
@@ -151,14 +152,14 @@ say "wiretap block in config.yaml: priority $priority, file $file"
 
 say "restarting $service"
 restart
-if ((filter > 0)); then
-	wait_for 'plugin registered plugin_id=privacyfilter' || rollback "privacyfilter not registered after the restart" restart
+if [[ -n $filter ]]; then
+	wait_for "plugin registered plugin_id=$filter" || rollback "$filter not registered after the restart" restart
 fi
 wait_for 'wiretap registered' || rollback "wiretap not registered after the restart"
-if ((filter > 0)); then
-	say "privacyfilter and wiretap registered, quiet window 30 s"
+if [[ -n $filter ]]; then
+	say "$filter and wiretap registered, quiet window 30 s"
 else
-	say "wiretap registered, no privacyfilter block, quiet window 30 s"
+	say "wiretap registered, no filter block, quiet window 30 s"
 fi
 for _ in $(seq 1 15); do
 	sleep 2

@@ -235,3 +235,21 @@ func TestRemoteWrite(t *testing.T) {
 		t.Fatalf("content %q, same file %v", raw, os.SameFile(before, after))
 	}
 }
+
+// TestSetAuditPseudonymizer: the filter under its new name gets the line the
+// same way, and a file with both names is refused.
+func TestSetAuditPseudonymizer(t *testing.T) {
+	renamed := strings.Replace(hostConfig, "    privacyfilter:", "    pseudonymizer:", 1)
+	on, changed, err := setAudit([]byte(renamed), true, testLine)
+	if err != nil || !changed || !hasAudit(on) {
+		t.Fatalf("on: changed=%v err=%v", changed, err)
+	}
+	off, changed, err := setAudit(on, false, testLine)
+	if err != nil || !changed || string(off) != renamed {
+		t.Fatalf("off: changed=%v err=%v, the text differs from the start", changed, err)
+	}
+	both := "x:\n  privacyfilter:\n    enabled: true\n  pseudonymizer:\n    enabled: true\n"
+	if _, _, err := setAudit([]byte(both), true, testLine); err == nil {
+		t.Fatal("two filter blocks were accepted")
+	}
+}

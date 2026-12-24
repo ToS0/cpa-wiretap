@@ -10,8 +10,9 @@ import (
 	"github.com/ToS0/cpa-wiretap/internal/msg"
 )
 
-// The audit log of the privacyfilter is on only while cpa-wiretap runs: at
-// start the app puts AuditLine into the privacyfilter block of the host
+// The filter is the plugin pseudonymizer, or privacyfilter, the fork it grew
+// out of; both write the same audit log. It is on only while cpa-wiretap runs: at
+// start the app puts AuditLine into the filter's block of the host
 // configuration, at the end it takes the line out and deletes the files. The
 // mark finds the line again after a crash; an audit key without it belongs to
 // the operator, and the app leaves the file alone.
@@ -36,12 +37,12 @@ const (
 // audit log at path inside the container.
 func AuditLine(path string) string { return "audit: {path: " + path + "}  " + auditMark }
 
-// ErrNoFilter says the host configuration has no privacyfilter block: the
+// ErrNoFilter says the host configuration has no block of the filter: the
 // proxy runs without it, so there is no audit log to switch on.
 var ErrNoFilter = msg.New("error.audit_no_filter", nil)
 
 var (
-	filterKey     = regexp.MustCompile(`^([ \t]*)privacyfilter:[ \t]*(#.*)?$`)
+	filterKey     = regexp.MustCompile(`^([ \t]*)(?:pseudonymizer|privacyfilter):[ \t]*(#.*)?$`)
 	ourAudit      = regexp.MustCompile(`^[ \t]*audit:[ \t]*\{path:[^{}]*\}[ \t]+# cpa-wiretap[ \t]*$`)
 	containerPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 )
