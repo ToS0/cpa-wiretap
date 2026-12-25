@@ -13,7 +13,7 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 # Requirements
 - CLIProxyAPI 8. The plugin mirrors the plugin ABI of 8.0.77 and is tested with 8.0.77 and 8.1.38. There are builds for Linux, macOS and Windows on amd64 and arm64.
 - Clients that speak the Claude format through the proxy, such as Claude Code. wiretap records requests whose source format is listed in `formats`, `claude` by default.
-- Optional: pseudonymizer [2](https://github.com/ToS0/cpa-plugin-pseudonymizer), the privacy plugin this app knows best. The audit log and the list of replacements need it, or its predecessor, the `pseudonymize` branch of cpa-plugin-privacyfilter. Everything else works without it.
+- Optional: pseudonymizer [2](https://github.com/ToS0/cpa-plugin-pseudonymizer), the privacy plugin this app knows best. The audit log and the list of replacements need it. Everything else works without it.
 - To build it yourself: Go 1.26, and Podman for the plugin, which builds in a container, and for the lab.
 - For the app: a Linux workstation with `ssh` and `xdg-open`, and on the server an account with passwordless `sudo` for a few commands, see [Server account](#server-account).
 
