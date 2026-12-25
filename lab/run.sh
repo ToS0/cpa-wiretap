@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local environment: CLIProxyAPI 8.1.37 with wiretap, and pseudonymizer when
+# Local environment: CLIProxyAPI 8.1.38 with wiretap, and pseudonymizer when
 # FILTER_SO names a build of it, in a Podman pod, the host pointed at
 # lab/upstream through the base-url of a made-up Claude API key. Nothing here
 # talks to Anthropic or to a server.
@@ -13,12 +13,12 @@
 # Environment:
 #   WIRETAP_SO   plugin library (default: newest dist/wiretap-v*.so)
 #   FILTER_SO   pseudonymizer library (default: none, the lab runs without it)
-#   LAB_IMAGE    image of the host (default: 8.1.37, pinned by digest)
+#   LAB_IMAGE    image of the host (default: 8.1.38, pinned by digest)
 #   LAB_DIR      state directory (default: ~/.cache/cpa-wiretap-lab)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-image=${LAB_IMAGE:-docker.io/eceasy/cli-proxy-api@sha256:1aa5d09796b3b19565a5427a88fe295faab06e428c629cc0496b6a30cc650ba2}
+image=${LAB_IMAGE:-docker.io/eceasy/cli-proxy-api@sha256:0d70c7f81244a8a90e9a3925325f9cf26a3b420b76cecf3a65a9d52e80405057}
 pod=wiretap-lab
 lab=${LAB_DIR:-$HOME/.cache/cpa-wiretap-lab}
 

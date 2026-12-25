@@ -12,7 +12,7 @@ permissions:
 
 env:
   # The CLIProxyAPI release every library is installed into before a release.
-  HOST_VERSION: 8.1.37
+  HOST_VERSION: 8.1.38
   VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
 
 defaults:

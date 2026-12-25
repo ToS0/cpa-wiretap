@@ -11,7 +11,7 @@ Plugin and app share the event format in [internal/wire](internal/wire/event.go)
 
 
 # Requirements
-- CLIProxyAPI 8. The plugin mirrors the plugin ABI of 8.0.77 and is tested with 8.0.77 and 8.1.37. There are builds for Linux, macOS and Windows on amd64 and arm64.
+- CLIProxyAPI 8. The plugin mirrors the plugin ABI of 8.0.77 and is tested with 8.0.77 and 8.1.38. There are builds for Linux, macOS and Windows on amd64 and arm64.
 - Clients that speak the Claude format through the proxy, such as Claude Code. wiretap records requests whose source format is listed in `formats`, `claude` by default.
 - Optional: pseudonymizer [2](https://github.com/ToS0/cpa-plugin-pseudonymizer), the privacy plugin this app knows best. The audit log and the list of replacements need it, or its predecessor, the `pseudonymize` branch of cpa-plugin-privacyfilter. Everything else works without it.
 - To build it yourself: Go 1.26, and Podman for the plugin, which builds in a container, and for the lab.
@@ -130,7 +130,7 @@ JSON lines with mode 0600. Before authentication the plugin writes only HMAC dig
 
 
 # Lab
-A local environment for development: a Podman pod with the CLIProxyAPI 8.1.37 image pinned by digest, wiretap, and a stand-in for Anthropic. Nothing goes to Anthropic or to a server.
+A local environment for development: a Podman pod with the CLIProxyAPI 8.1.38 image pinned by digest, wiretap, and a stand-in for Anthropic. Nothing goes to Anthropic or to a server.
 ```
 lab/run.sh up        # build the stand-in, copy the plugins, start the pod
 lab/run.sh client    # test scenario against 127.0.0.1:18317
@@ -140,7 +140,7 @@ lab/run.sh down      # remove the pod, keep the state directory
 | Variable | Default | Meaning |
 |---|---|---|
 | `WIRETAP_SO` | newest `dist/wiretap-v*.so` | wiretap library |
-| `LAB_IMAGE` | CLIProxyAPI 8.1.37 | another image of the host |
+| `LAB_IMAGE` | CLIProxyAPI 8.1.38 | another image of the host |
 | `FILTER_SO` | none | a pseudonymizer library; without it the lab drops the pseudonymizer block from [lab/config.yaml](lab/config.yaml) and runs with wiretap alone |
 | `LAB_DIR` | a directory under `~/.cache` | state and files of the pod; `up` empties `upstream/`, `logs/` and the wire log there |
 
