@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -254,6 +255,9 @@ func TestDroppedWhenBufferFull(t *testing.T) {
 }
 
 func TestPurgeFromOutside(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not delete a file somebody holds open")
+	}
 	tp, path := newTap(t, nil)
 	b := body(t, pseudoWord, "eins")
 	tp.Accept(hostapi.MethodRequestInterceptAfter, payload(t, intercept("r1", "claude", b, http.Header{})))

@@ -137,18 +137,22 @@ jobs:
           ARCHIVE: CLIProxyAPI_${{ env.HOST_VERSION }}_${{ matrix.host }}
         run: |
           set -euo pipefail
+          # Git Bash on the Windows runners has no unzip.
+          extract() { if command -v unzip >/dev/null; then unzip -q "$1" -d "$2"; else 7z x -y -o"$2" "$1" >/dev/null; fi; }
           mkdir -p probe/host && cd probe/host
           gh release download "v${HOST_VERSION}" -R router-for-me/CLIProxyAPI -p "${ARCHIVE}" -p checksums.txt
           want=$(awk -v f="${ARCHIVE}" '$2 == f || $2 == "*" f {print $1}' checksums.txt)
           got=$( (sha256sum "${ARCHIVE}" 2>/dev/null || shasum -a 256 "${ARCHIVE}") | awk '{print $1}')
           test -n "${want}" && test "${want}" = "${got}"
-          case "${ARCHIVE}" in *.zip) unzip -q "${ARCHIVE}" ;; *) tar -xzf "${ARCHIVE}" ;; esac
+          case "${ARCHIVE}" in *.zip) extract "${ARCHIVE}" . ;; *) tar -xzf "${ARCHIVE}" ;; esac
       - name: Install the plugin and drive the proxy
         timeout-minutes: 5
         env: {CGO_ENABLED: 0}
         run: |
           set -euo pipefail
-          unzip -q probe/plugin/*.zip -d probe/plugin
+          # Git Bash on the Windows runners has no unzip.
+          extract() { if command -v unzip >/dev/null; then unzip -q "$1" -d "$2"; else 7z x -y -o"$2" "$1" >/dev/null; fi; }
+          extract probe/plugin/*.zip probe/plugin
           go run ./internal/hostprobe -host "$(ls probe/host/cli-proxy-api* | head -1)" -plugin "$(ls probe/plugin/wiretap.*)"
 
   app:

@@ -2,3 +2,4 @@
 /bin/
 *.so
 *.h
+!plugin_abi.h

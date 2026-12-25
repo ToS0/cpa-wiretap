@@ -370,7 +370,9 @@ func main() {
 	check(strings.Count(log, `"ev":"done"`) == 2 && strings.Contains(log, values[0]), "recording: both requests are in the wire log next to the library")
 	check(!strings.Contains(log, clientKey) && !strings.Contains(log, "probe-upstream-key"), "recording: no credential in the wire log")
 	if info, err := os.Stat(wire); err == nil && runtime.GOOS != "windows" {
-		check(info.Mode().Perm() == 0o600, "recording: mode %04o", info.Mode().Perm())
+		if runtime.GOOS != "windows" {
+			check(info.Mode().Perm() == 0o600, "recording: mode %04o", info.Mode().Perm())
+		}
 	}
 	var wg sync.WaitGroup
 	var same atomic.Int32

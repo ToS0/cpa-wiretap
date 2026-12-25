@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestTextsOncePerFile(t *testing.T) {
 	}
 	resolvable(t, evs)
 	info, _ := os.Stat(path)
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}
 }
@@ -145,6 +146,9 @@ func TestRotationByAge(t *testing.T) {
 }
 
 func TestReopenAfterDelete(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not delete a file somebody holds open")
+	}
 	w, path, c := newWriter(t, Options{})
 	request(w, c, "r1", "a", "b")
 	if err := os.Remove(path); err != nil {
