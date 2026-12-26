@@ -17,12 +17,12 @@ import (
 // state directory of lab/run.sh: config.yaml, which the container mounts
 // as a single file, the request log under logs/ and the wire log.
 type Local struct {
-	dir       string
-	names     WireNames
-	wireDir   string
-	auditPath string
-	auditLine string
-	poll      time.Duration
+	dir         string
+	names       WireNames
+	wireDir     string
+	auditPath   string
+	auditInside string // the same file as the container sees it
+	poll        time.Duration
 }
 
 // SetContainerDir names the directory the container mounts this one at,
@@ -32,7 +32,7 @@ func (l *Local) SetContainerDir(dir string) error {
 	if err := checkContainerPath(p); err != nil {
 		return err
 	}
-	l.auditLine = AuditLine(p)
+	l.auditInside = p
 	return nil
 }
 
@@ -49,8 +49,8 @@ func NewLocal(dir, wireFile string) (*Local, error) {
 		return nil, err
 	}
 	return &Local{dir: dir, names: names, wireDir: filepath.Join(dir, filepath.Dir(wireFile)),
-		auditPath: filepath.Join(dir, filepath.FromSlash(DefaultPluginDir), AuditName),
-		auditLine: AuditLine(path.Join(DefaultContainerDir, DefaultPluginDir, AuditName)), poll: 200 * time.Millisecond}, nil
+		auditPath:   filepath.Join(dir, filepath.FromSlash(DefaultPluginDir), AuditName),
+		auditInside: path.Join(DefaultContainerDir, DefaultPluginDir, AuditName), poll: 200 * time.Millisecond}, nil
 }
 
 // Describe implements Source.
@@ -298,7 +298,7 @@ func (l *Local) AuditState(context.Context) (Switch, error) {
 	if err != nil {
 		return Switch{}, err
 	}
-	on := hasAudit(text)
+	on := hasAudit(text, l.auditInside)
 	return Switch{Host: on, Container: on}, nil
 }
 
@@ -308,7 +308,7 @@ func (l *Local) SetAudit(ctx context.Context, on bool, before func(context.Conte
 	if err != nil {
 		return err
 	}
-	text, changed, err := setAudit(text, on, l.auditLine)
+	text, changed, err := setAudit(text, on, l.auditInside)
 	if err != nil || !changed {
 		return err
 	}

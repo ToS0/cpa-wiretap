@@ -38,12 +38,12 @@ type SSHConfig struct {
 // dies, carries all commands; without XDG_RUNTIME_DIR each command opens its
 // own connection.
 type SSH struct {
-	cfg       SSHConfig
-	names     WireNames
-	wireDir   string
-	auditPath string // on the server, relative to Stack or absolute
-	auditLine string
-	control   string
+	cfg         SSHConfig
+	names       WireNames
+	wireDir     string
+	auditPath   string // on the server, relative to Stack or absolute
+	auditInside string // the same file as the container sees it
+	control     string
 
 	mu     sync.Mutex
 	master *exec.Cmd
@@ -90,7 +90,7 @@ func NewSSH(cfg SSHConfig) (*SSH, error) {
 		return nil, err
 	}
 	s := &SSH{cfg: cfg, names: names, wireDir: path.Dir(cfg.WireFile), auditPath: path.Join(cfg.PluginDir, AuditName),
-		auditLine: AuditLine(path.Join(cfg.ContainerPluginDir, AuditName))}
+		auditInside: path.Join(cfg.ContainerPluginDir, AuditName)}
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
 		s.control = filepath.Join(dir, fmt.Sprintf("cpa-wiretap-%d.ssh", os.Getpid()))
 	}
@@ -500,25 +500,18 @@ func leftover(before, after Stats, logs, wire bool, current string) []string {
 	return left
 }
 
-// AuditState implements Source with grep for the marked line, in the file
-// and in the container, as Switch does for request-log.
+// AuditState implements Source. It reads the file and what the container
+// sees of it, since the entry can span lines, see findAudit.
 func (s *SSH) AuditState(ctx context.Context) (Switch, error) {
-	grep := "grep -cE -- " + quote(auditGrep) + " "
-	out, err := s.run(ctx, grep+"config.yaml; docker compose exec -T "+s.cfg.Service+" "+grep+quote(s.cfg.ContainerConfig)+"; true")
+	host, err := s.run(ctx, "cat -- config.yaml")
 	if err != nil {
 		return Switch{}, err
 	}
-	unreadable := msg.New("error.audit_state_unreadable", msg.Args{"answer": fmt.Sprintf("%q", strings.TrimSpace(string(out)))})
-	fields := strings.Fields(string(out))
-	if len(fields) != 2 {
-		return Switch{}, unreadable
+	container, err := s.run(ctx, "docker compose exec -T "+s.cfg.Service+" cat -- "+quote(s.cfg.ContainerConfig))
+	if err != nil {
+		return Switch{}, err
 	}
-	host, err1 := strconv.Atoi(fields[0])
-	container, err2 := strconv.Atoi(fields[1])
-	if err1 != nil || err2 != nil {
-		return Switch{}, unreadable
-	}
-	return Switch{Host: host > 0, Container: container > 0}, nil
+	return Switch{Host: hasAudit(host, s.auditInside), Container: hasAudit(container, s.auditInside)}, nil
 }
 
 // SetAudit implements Source. The edit happens here, the server only
@@ -528,7 +521,7 @@ func (s *SSH) SetAudit(ctx context.Context, on bool, before func(context.Context
 	if err != nil {
 		return err
 	}
-	text, changed, err := setAudit(old, on, s.auditLine)
+	text, changed, err := setAudit(old, on, s.auditInside)
 	if err != nil || !changed {
 		return err
 	}

@@ -111,6 +111,27 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 }
 
+// TestAuditTakesOverRewritten: the entry of a run before, rewritten by
+// something that saved config.yaml, is taken over and cleaned up.
+func TestAuditTakesOverRewritten(t *testing.T) {
+	inside := path.Join(source.DefaultContainerDir, source.DefaultPluginDir, source.AuditName)
+	on := strings.Replace(auditConfig, "      enabled: true\n", "      audit:\n        path: "+inside+"\n      enabled: true # cpa-wiretap\n", 1)
+	l, file := auditLab(t, on)
+	appendLine(t, file, mapLine)
+	ctx, cancel := context.WithCancel(context.Background())
+	app, ran := runAuditApp(t, l, ctx)
+	waitFor(t, "the line of the run before", func() bool { return app.Audit().Counts().Maps == 1 })
+	cancel()
+	<-ran
+	stopAudit(t, app)
+	if raw, _ := os.ReadFile(filepath.Join(l.dir, "config.yaml")); string(raw) != auditConfig {
+		t.Fatalf("config after stop:\n%s", raw)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("audit.log kept")
+	}
+}
+
 func TestAuditTakesOver(t *testing.T) {
 	on := strings.Replace(auditConfig, "    pseudonymizer:\n", "    pseudonymizer:\n      "+labLine+"\n", 1)
 	l, file := auditLab(t, on)

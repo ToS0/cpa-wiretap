@@ -104,7 +104,6 @@
   "error.audit_no_filter": "no pseudonymizer or privacyfilter block in config.yaml, nothing written",
   "error.audit_own_key": "pseudonymizer block already has an audit key the app did not set; nothing written",
   "error.audit_filter_empty": "pseudonymizer block is empty, nothing written",
-  "error.audit_state_unreadable": "State of the audit log unreadable, the answer was {answer}",
 
   "busy.load": "Loading {name}",
   "busy.switch_on": "Switching the request log on",
