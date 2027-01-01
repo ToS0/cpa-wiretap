@@ -40,6 +40,7 @@ type View struct {
 	Live      bool   `json:"live,omitempty"`
 	Count     int    `json:"count,omitempty"`    // kind tools: how many tools
 	Chars     int    `json:"chars,omitempty"`    // kind thinking: its length, when the log holds no more
+	Tokens    int    `json:"tokens,omitempty"`   // kind thinking: the provider's estimate of its length
 	Redacted  bool   `json:"redacted,omitempty"` // kind thinking: encrypted by the provider
 	NoText    bool   `json:"no_text,omitempty"`  // kind json: a position that is no message
 }
@@ -491,6 +492,7 @@ func answerViews(req string, a *answer.Answer, lazy, live bool, tab *pseudonym.T
 		switch b.Type {
 		case "thinking":
 			v = thinkingView(b.Text, b.ThinkingChars)
+			v.Tokens = b.ThinkingTokens
 		case "tool_use":
 			v = View{Kind: "tool_use", Role: "assistant", Tool: b.Name, Text: pretty(b.Text)}
 		case "text":

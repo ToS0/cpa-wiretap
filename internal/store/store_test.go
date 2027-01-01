@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ToS0/cpa-wiretap/internal/answer"
 	"github.com/ToS0/cpa-wiretap/internal/pseudonym"
 	"github.com/ToS0/cpa-wiretap/internal/wire"
 )
@@ -419,5 +420,15 @@ func TestChangeSnippet(t *testing.T) {
 	before, old, now, after := changeSnippet("Pfad /srv/alt-name/x bleibt", "Pfad /srv/neu-name/x bleibt", 5, 300)
 	if old != "alt-name" || now != "neu-name" || before != "…/srv/" || after != "/x bl…" {
 		t.Fatalf("%q %q %q %q", before, old, now, after)
+	}
+}
+
+func TestThinkingEstimateInView(t *testing.T) {
+	a := &answer.Answer{}
+	a.Feed(`data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`)
+	a.Feed(`data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"","estimated_tokens":50}}`)
+	v := answerViews("r", a, true, true, nil)
+	if len(v) != 1 || v[0].Kind != "thinking" || v[0].Tokens != 50 || !v[0].Live || v[0].Text != "" {
+		t.Fatalf("running %+v", v)
 	}
 }

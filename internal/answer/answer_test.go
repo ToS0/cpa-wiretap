@@ -81,6 +81,31 @@ func TestFeedChanges(t *testing.T) {
 	}
 }
 
+// Claude Opus 5.6 sends empty thinking deltas with estimates while it
+// thinks, each since the last one or null, and the text only afterwards.
+func TestThinkingEstimates(t *testing.T) {
+	a := &Answer{}
+	delta := func(fields string) []Change {
+		return a.Feed(`data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta",` + fields + `}}`)
+	}
+	a.Feed(`data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`)
+	if ch := delta(`"thinking":"","estimated_tokens":50`); len(ch) != 1 || ch[0].Type != "thinking" || ch[0].Tokens != 50 || ch[0].Append != "" {
+		t.Fatalf("estimate %+v", ch)
+	}
+	if ch := delta(`"thinking":"","estimated_tokens":null`); len(ch) != 0 {
+		t.Fatalf("null %+v", ch)
+	}
+	if ch := delta(`"thinking":"","estimated_tokens":150`); len(ch) != 1 || ch[0].Tokens != 150 {
+		t.Fatalf("second estimate %+v", ch)
+	}
+	if ch := delta(`"thinking":"Hm."`); len(ch) != 1 || ch[0].Append != "Hm." || ch[0].Tokens != 0 {
+		t.Fatalf("text %+v", ch)
+	}
+	if b := a.Blocks[0]; b.ThinkingTokens != 200 || b.Text != "Hm." || a.Events != 5 {
+		t.Fatalf("block %+v, events %d", b, a.Events)
+	}
+}
+
 func TestFromJSON(t *testing.T) {
 	a, count := FromJSON([]byte(`{"type":"message","content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t","name":"Read","input":{"file_path":"/x"}}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":4}}`))
 	if count || len(a.Blocks) != 2 || a.Blocks[1].Text != `{"file_path":"/x"}` || a.Usage.Output != 4 {

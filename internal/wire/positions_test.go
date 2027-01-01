@@ -125,4 +125,8 @@ func TestChunkThinkingLength(t *testing.T) {
 	if string(ChunkThinkingLength(text)) != string(text) {
 		t.Fatal("text delta changed")
 	}
+	estimate := []byte("data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"\",\"estimated_tokens\":150}}\n\n")
+	if got := string(ChunkThinkingLength(estimate)); !strings.Contains(got, `"estimated_tokens":150`) {
+		t.Fatalf("estimate lost: %s", got)
+	}
 }

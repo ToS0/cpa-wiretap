@@ -19,8 +19,12 @@ type Block struct {
 	// Text is the text, the thinking or the tool input as JSON.
 	Text string `json:"text"`
 	// ThinkingChars is set when the wire log keeps only the length.
-	ThinkingChars int  `json:"thinking_chars,omitempty"`
-	Done          bool `json:"done,omitempty"`
+	ThinkingChars int `json:"thinking_chars,omitempty"`
+	// ThinkingTokens adds up the provider's estimates of how much the model
+	// has thought. Some models send the text of a thinking block only after
+	// the reasoning in it ends; until then the estimates are all there is.
+	ThinkingTokens int  `json:"thinking_tokens,omitempty"`
+	Done           bool `json:"done,omitempty"`
 }
 
 // Usage are the token counters of an answer.
@@ -50,6 +54,7 @@ type Change struct {
 	Type   string `json:"type,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Append string `json:"append,omitempty"`
+	Tokens int    `json:"tokens,omitempty"` // thinking tokens since the last estimate
 	Start  bool   `json:"start,omitempty"`
 	Stop   bool   `json:"stop,omitempty"`
 }
@@ -70,12 +75,13 @@ type event struct {
 	Index        int             `json:"index"`
 	ContentBlock json.RawMessage `json:"content_block"`
 	Delta        struct {
-		Type          string `json:"type"`
-		Text          string `json:"text"`
-		Thinking      string `json:"thinking"`
-		ThinkingChars int    `json:"thinking_chars"`
-		PartialJSON   string `json:"partial_json"`
-		StopReason    string `json:"stop_reason"`
+		Type            string `json:"type"`
+		Text            string `json:"text"`
+		Thinking        string `json:"thinking"`
+		ThinkingChars   int    `json:"thinking_chars"`
+		EstimatedTokens int    `json:"estimated_tokens"` // null without an estimate
+		PartialJSON     string `json:"partial_json"`
+		StopReason      string `json:"stop_reason"`
 	} `json:"delta"`
 	Message struct {
 		Usage json.RawMessage `json:"usage"`
@@ -136,10 +142,11 @@ func (a *Answer) feedData(data []byte) []Change {
 		piece := ev.Delta.Text + ev.Delta.Thinking + ev.Delta.PartialJSON
 		b.Text += piece
 		b.ThinkingChars += ev.Delta.ThinkingChars
-		if piece == "" && ev.Delta.ThinkingChars == 0 {
+		b.ThinkingTokens += ev.Delta.EstimatedTokens
+		if piece == "" && ev.Delta.ThinkingChars == 0 && ev.Delta.EstimatedTokens == 0 {
 			return nil
 		}
-		return []Change{{Index: ev.Index, Type: b.Type, Append: piece}}
+		return []Change{{Index: ev.Index, Type: b.Type, Append: piece, Tokens: ev.Delta.EstimatedTokens}}
 	case "content_block_stop":
 		b, _ := a.block(ev.Index, "")
 		b.Done = true

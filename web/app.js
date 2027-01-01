@@ -827,18 +827,19 @@
         text: changed ? tr('block.note.changed') : tr('block.note.same'),
       }));
     }
+    const tokens = h('span', { class: 'tokens', title: tr('block.tokens_title') });
     const len = h('span', { class: 'len', title: tr('block.len_title') });
     const pcount = h('span', {
       class: `pcount${bad ? ' bad' : ''}`,
       title: bad ? tr('block.pseudo_bad_title') : tr('block.pseudo_title'),
     });
-    head.append(len, pcount);
+    head.append(tokens, len, pcount);
     const preview = h('div', { class: 'preview' });
     const body = h('div', { class: 'body' });
     node.append(head, preview, body);
     node._view = view;
     node._bad = bad;
-    node._parts = { len, pcount, preview, body };
+    node._parts = { tokens, len, pcount, preview, body };
     const toggle = () => setOpen(node, node.classList.contains('collapsed'));
     head.addEventListener('click', toggle);
     head.addEventListener('keydown', (e) => {
@@ -853,6 +854,7 @@
   function updateHead(node) {
     const v = node._view;
     const p = node._parts;
+    p.tokens.textContent = v.tokens ? tr('block.tokens', { count: v.tokens }) : '';
     p.len.textContent = v.lazy ? tr('block.chars_lazy', { count: v.len || 0 }) : tr('block.chars', { count: v.len || 0 });
     p.pcount.textContent = v.pseudo ? tr('block.pseudonyms', { count: v.pseudo }) : '';
     if (v.kind === 'tool_result' || v.kind === 'tool_use') p.preview.textContent = previewLines(v.text);
@@ -874,7 +876,9 @@
         return;
       }
     }
-    body.replaceChildren(renderBody(v, node._bad));
+    // Some models send the text of a thinking block only once it is finished.
+    const waiting = v.kind === 'thinking' && v.live && !v.text;
+    body.replaceChildren(waiting ? h('div', { class: 'muted', text: tr('block.thinking_waiting') }) : renderBody(v, node._bad));
     node._rendered = true;
     node._dirty = false;
   }
@@ -1426,6 +1430,7 @@
       v.len += [...c.append].length;
       v.pseudo = PSEUDONYMS.spans(v.text, state.table).length;
     }
+    if (c.tokens) v.tokens = (v.tokens || 0) + c.tokens;
     if (c.stop) {
       v.live = false;
       node.classList.remove('live');

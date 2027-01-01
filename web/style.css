@@ -342,6 +342,7 @@ body.resizing * { cursor: col-resize !important; }
 .block.collapsed > .bhead::before { content: "▸"; }
 .bhead .kind { color: var(--fg); font-weight: 600; }
 .bhead .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.bhead .tokens { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bhead .len { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bhead .pcount { color: var(--pseudo-fg); white-space: nowrap; }
 .bhead .pcount.bad { color: var(--bad); font-weight: 600; }
